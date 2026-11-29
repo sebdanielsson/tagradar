@@ -26,8 +26,10 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         await entry(for: configuration, refreshJourney: false)
     }
 
-    func timeline(for configuration: SavedTrainConfigurationIntent, in _: Context) async -> Timeline<SavedTrainEntry> {
-        let entry = await entry(for: configuration, refreshJourney: true)
+    func timeline(for configuration: SavedTrainConfigurationIntent, in context: Context) async -> Timeline<SavedTrainEntry> {
+        // Only the small size shows the drive (in CarPlay and StandBy): the others skip the location
+        // fix and the Maps request.
+        let entry = await entry(for: configuration, refreshJourney: true, estimateDrive: context.family == .systemSmall)
         return Timeline(entries: Self.entries(from: entry), policy: .after(Self.nextRefresh(for: entry)))
     }
 
@@ -49,7 +51,9 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         return [entry] + later.map { SavedTrainEntry(date: $0, content: entry.content, names: entry.names, spare: entry.spare) }
     }
 
-    private func entry(for configuration: SavedTrainConfigurationIntent, refreshJourney: Bool) async -> SavedTrainEntry {
+    private func entry(
+        for configuration: SavedTrainConfigurationIntent, refreshJourney: Bool, estimateDrive: Bool = false
+    ) async -> SavedTrainEntry {
         let client = await MainActor.run { WidgetEnvironment.makeClient() }
         let saved = await MainActor.run { WidgetEnvironment.savedTrains() }
         let names = await WidgetEnvironment.stationNames(client: client)
@@ -68,7 +72,9 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         var spare: TimeToSpare?
         if refreshJourney {
             snapshot = await WidgetEnvironment.refresh(snapshot, client: client)
-            spare = await Self.timeToSpare(for: snapshot, names: names)
+            if estimateDrive {
+                spare = await Self.timeToSpare(for: snapshot, names: names)
+            }
         }
         return SavedTrainEntry(date: .now, content: .train(snapshot), names: names, spare: spare)
     }
@@ -82,7 +88,7 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
               let station = names.station(train.originSignature)?.coordinate,
               let here = await OneShotLocation().fetch() else { return nil }
         let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
-        return await TravelTime.timeToSpare(from: here, to: destination, departure: departure)
+        return await TravelTime.timeToSpare(from: here, to: destination, signature: train.originSignature, departure: departure)
     }
 
     /// Frequent while the train runs, relaxed when it is hours away. WidgetKit applies its own budget on top.

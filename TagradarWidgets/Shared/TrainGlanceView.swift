@@ -23,7 +23,7 @@ struct TrainGlanceView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             footer
-            if let spare, glance.phase == .departure, spare.isFresh(at: now) {
+            if let spare, glance.phase == .departure, spare.isFresh(at: now), now < spare.departure {
                 DriveLine(spare: spare, now: now)
                     .font(.caption)
             }

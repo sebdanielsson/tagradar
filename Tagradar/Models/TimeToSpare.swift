@@ -14,6 +14,8 @@ struct TimeToSpare: Hashable, Sendable {
     var drive: TimeInterval
     var departure: Date
     var estimatedAt: Date
+    /// The boarding station the drive is to, so an estimate is never reused for another.
+    var station: String?
 
     /// The last moment to set off and still make it.
     var leaveBy: Date {

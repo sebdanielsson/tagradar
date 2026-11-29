@@ -227,8 +227,15 @@ struct TrainDetailView: View {
         .task(id: effectiveKey?.id) {
             await load()
             rememberVisit()
-            await estimateDrive()
             await autoRefresh()
+        }
+        // Its own task, so a slow location fix or Maps request never holds up the train's refresh.
+        .task(id: effectiveKey?.id) {
+            spare = nil
+            while !Task.isCancelled {
+                await estimateDrive()
+                try? await Task.sleep(for: .seconds(60))
+            }
         }
         .alert("Could not start Live Activity", isPresented: Binding(get: { followError != nil }, set: {
             if !$0 {
@@ -289,7 +296,6 @@ struct TrainDetailView: View {
             guard !Task.isCancelled else { return }
             if journey?.status != .arrived {
                 await load()
-                await estimateDrive()
             }
         }
     }
@@ -309,14 +315,33 @@ struct TrainDetailView: View {
             spare = nil
             return
         }
-        if var fresh = spare, fresh.isFresh(at: .now) {
+        if var fresh = spare, fresh.isFresh(at: .now), fresh.station == snapshot.originSignature {
             fresh.departure = departure
             spare = fresh
             return
         }
-        guard let here = await deps.location.currentLocation() else { return }
+        // Stale, or for another station: gone until there is a new one.
+        spare = nil
+        guard let here = await locationFix() else { return }
         let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
-        spare = await TravelTime.timeToSpare(from: here, to: destination, departure: departure)
+        spare = await TravelTime.timeToSpare(
+            from: here, to: destination, signature: snapshot.originSignature, departure: departure
+        )
+    }
+
+    /// The current location, or nil after ten seconds: CoreLocation can stay silent indoors.
+    private func locationFix() async -> CLLocation? {
+        let location = deps.location
+        return await withTaskGroup(of: CLLocation?.self) { group in
+            group.addTask { await location.currentLocation() }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(10))
+                return nil
+            }
+            let first = await group.next().flatMap(\.self)
+            group.cancelAll()
+            return first
+        }
     }
 
     // MARK: Favorites

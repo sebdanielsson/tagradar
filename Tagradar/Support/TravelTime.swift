@@ -8,7 +8,9 @@ import MapKit
 enum TravelTime {
     /// The time to spare before a train leaving `departure` from `station`, driving from `origin`;
     /// nil when it is not worth asking or Maps cannot say.
-    static func timeToSpare(from origin: CLLocation, to station: CLLocation, departure: Date, now: Date = .now) async -> TimeToSpare? {
+    static func timeToSpare(
+        from origin: CLLocation, to station: CLLocation, signature: String?, departure: Date, now: Date = .now
+    ) async -> TimeToSpare? {
         guard TimeToSpare.isWorthEstimating(departure: departure, now: now),
               TimeToSpare.isWorthDriving(distance: origin.distance(from: station)) else { return nil }
         let request = MKDirections.Request()
@@ -16,7 +18,7 @@ enum TravelTime {
         request.destination = MKMapItem(location: station, address: nil)
         request.transportType = .automobile
         guard let eta = try? await MKDirections(request: request).calculateETA() else { return nil }
-        return TimeToSpare(drive: eta.expectedTravelTime, departure: departure, estimatedAt: now)
+        return TimeToSpare(drive: eta.expectedTravelTime, departure: departure, estimatedAt: now, station: signature)
     }
 }
 

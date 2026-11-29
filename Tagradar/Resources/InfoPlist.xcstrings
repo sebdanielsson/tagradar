@@ -2,12 +2,12 @@
   "sourceLanguage" : "en",
   "strings" : {
     "NSLocationWhenInUseUsageDescription" : {
-      "comment" : "Permission alert shown when the user first taps the map's location button or allows location for the \"Near you\" departures.",
+      "comment" : "Permission alert shown when the user first taps the map's location button or allows location for the \"Near you\" departures. Also covers the drive estimate to a saved train's station.",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tågradar använder din plats för att centrera kartan och visa tåg nära dig."
+            "value" : "Tågradar använder din plats för att centrera kartan, visa tåg nära dig och uppskatta bilresan till ditt tågs station."
           }
         }
       }
