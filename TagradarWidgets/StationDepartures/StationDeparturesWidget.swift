@@ -98,12 +98,12 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
         let signature = configuration.station?.id ?? favorites.first?.signature
         guard let signature else { return StationDeparturesEntry(date: .now, content: .noStation) }
         guard let client else { return StationDeparturesEntry(date: .now, content: .noAPIKey) }
-        // Short names on a filtered board, whose title holds both ends on one line.
-        let stationName = configuration.destination == nil
-            ? configuration.station?.name ?? names.name(signature)
-            : names.shortName(signature)
         // The same station as both ends would filter out every train; it means no filter.
         let destination = configuration.destination.flatMap { $0.id == signature ? nil : $0 }
+        // Short names on a filtered board, whose title holds both ends on one line.
+        let stationName = destination == nil
+            ? configuration.station?.name ?? names.name(signature)
+            : names.shortName(signature)
         do {
             let service = TrainService(client: client)
             let start = Date.now.addingTimeInterval(-2 * 60)
@@ -263,7 +263,12 @@ struct StationDeparturesView: View {
     /// The next train as a countdown, for the small size — the one CarPlay shows — and the two after
     /// it. Read against the entry's date, which moves on as each train leaves.
     private func small(station: String, destination: String?, departures: [DepartureItem]) -> some View {
-        let upcoming = departures.filter { ($0.departure ?? .distantPast) > entry.date }
+        // In the order they actually leave: a late train can go after one advertised later.
+        let upcoming = departures
+            .compactMap { item in item.departure.map { (item: item, leaves: $0) } }
+            .filter { $0.leaves > entry.date }
+            .sorted { $0.leaves < $1.leaves }
+            .map(\.item)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "building.columns.fill").foregroundStyle(.tint)
@@ -286,7 +291,7 @@ struct StationDeparturesView: View {
                     TimePair(planned: next.planned, expected: next.expected, canceled: next.canceled, font: .caption)
                     Text(Self.detail(next, filtered: destination != nil)).foregroundStyle(.secondary)
                     Spacer(minLength: 2)
-                    TrackChip(track: next.track, compact: true)
+                    TrackChip(track: next.canceled ? nil : next.track, compact: true)
                 }
                 .font(.caption)
                 .lineLimit(1)

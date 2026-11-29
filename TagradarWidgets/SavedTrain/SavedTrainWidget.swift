@@ -92,8 +92,9 @@ struct SavedTrainWidget: Widget {
 struct SavedTrainWidgetView: View {
     let entry: SavedTrainEntry
     @Environment(\.widgetFamily) private var family
-    /// False in CarPlay and StandBy, which draw the small widget without its background and are read
-    /// from arm's length. CarPlay offers no way to tell the two apart, and they want the same layout.
+    /// False where the small widget is drawn without its background: CarPlay and StandBy, read from
+    /// arm's length, and the iPad Lock Screen. CarPlay offers no way to tell it from the others, and
+    /// the glance suits them all.
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     var body: some View {
