@@ -36,11 +36,12 @@ extension LiveActivityController {
     /// iOS ends a Live Activity eight hours after it starts.
     nonisolated static let activityLifetime: TimeInterval = 8 * 3600
 
-    /// Whether an activity started now would end before the train arrives: Siri's "Follow my train"
-    /// then only answers, rather than start one that dies early and takes the automatic start's place.
+    /// Whether an activity started now would end before the train even leaves: Siri's "Follow my
+    /// train" then only answers, rather than start one that is gone by departure and takes the
+    /// automatic start's place. A long trip, or one under way, is followed as the Follow button does.
     nonisolated static func isTooEarlyToFollow(_ train: TrainSnapshot, now: Date = .now) -> Bool {
-        guard let end = train.bestArrival ?? train.bestDeparture else { return false }
-        return end.timeIntervalSince(now) > activityLifetime
+        guard awaitsDeparture(train), let departure = train.bestDeparture else { return false }
+        return departure.timeIntervalSince(now) > activityLifetime
     }
 
     /// Whether a train can still get a start ahead of departure: it hasn't left, isn't canceled, and

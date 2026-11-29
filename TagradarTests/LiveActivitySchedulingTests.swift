@@ -129,16 +129,16 @@ struct LiveActivitySchedulingTests {
         #expect(keeps(entry(startsIn: 75, track: "3"), bare, wanted: 60))
     }
 
-    @Test("Siri follows a train only when its activity would last until the train arrives")
+    @Test("Siri follows a train unless its activity would be gone before the train leaves")
     func tooEarlyToFollow() {
-        var morning = train("1", departsIn: 10 * 60)
-        morning.scheduledArrival = now.addingTimeInterval(11 * hour)
-        #expect(LiveActivityController.isTooEarlyToFollow(morning, now: now))
-        var soon = train("2", departsIn: 30)
-        soon.scheduledArrival = now.addingTimeInterval(2 * hour)
-        #expect(!LiveActivityController.isTooEarlyToFollow(soon, now: now))
-        // No arrival known: judged on the departure. No time at all: left to Follow as before.
-        #expect(LiveActivityController.isTooEarlyToFollow(train("3", departsIn: 9 * 60), now: now))
+        #expect(LiveActivityController.isTooEarlyToFollow(train("1", departsIn: 9 * 60), now: now))
+        #expect(LiveActivityController.isTooEarlyToFollow(train("2", departsIn: 9 * 60, status: nil), now: now))
+        // A night train about to leave, however long its trip; one under way; one with no time.
+        var night = train("3", departsIn: 10)
+        night.scheduledArrival = now.addingTimeInterval(11 * hour)
+        #expect(!LiveActivityController.isTooEarlyToFollow(night, now: now))
+        night.status = .enRoute
+        #expect(!LiveActivityController.isTooEarlyToFollow(night, now: now))
         #expect(!LiveActivityController.isTooEarlyToFollow(train("4", departsIn: nil), now: now))
     }
 }
