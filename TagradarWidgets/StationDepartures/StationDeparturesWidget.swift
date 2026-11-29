@@ -29,7 +29,8 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         destination = targets.map { names.shortName($0.locationName) }.joined(separator: " / ")
         product = row.displayProduct
         track = row.announcedTrack
-        canceled = row.isCanceled
+        // A train that no longer reaches the board's destination is as good as canceled to the user.
+        canceled = row.isCanceled || (arrival?.isCanceled ?? false)
         delay = row.delay
         self.arrival = arrival.flatMap { $0.estimatedTimeAtLocation ?? $0.timeAtLocation ?? $0.advertisedTimeAtLocation }
     }
@@ -119,14 +120,15 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
 
     /// Departures that call at `destination` later on, each with its arrival there. Trafikverket
     /// cannot filter by a later stop, and `ViaToLocation` only names the few stations a platform
-    /// sign shows, so the board is matched against the destination's arrivals over the same hours:
-    /// the same run (number and day) arriving there after it leaves here.
+    /// sign shows, so the board's trains are looked up among the destination's arrivals by number:
+    /// the same run (number and day) arriving there after it leaves here. The departure limit is
+    /// generous because at a busy station most trains go elsewhere.
     private static func departures(
         from origin: String, to destination: String, start: Date, service: TrainService, names: StationNames
     ) async throws -> [DepartureItem] {
-        async let departing = service.departures(from: origin, start: start, hours: 6, limit: 100)
-        async let arriving = service.arrivals(to: destination, start: start, hours: 8, limit: 300)
-        let (rows, arrivalRows) = try await (departing, arriving)
+        let rows = try await service.departures(from: origin, start: start, hours: 6, limit: 500)
+        let idents = Set(rows.compactMap(\.advertisedTrainIdent))
+        let arrivalRows = try await service.arrivals(to: destination, idents: idents, start: start)
         let arrivals = Dictionary(arrivalRows.map { ($0.key.id, $0) }, uniquingKeysWith: { first, _ in first })
         let matched = rows.compactMap { row -> DepartureItem? in
             guard let arrival = arrivals[row.key.id],
@@ -169,8 +171,14 @@ struct StationDeparturesView: View {
                     .widgetURL(URL(string: "tagradar://station/\(signature)"))
             }
         case .placeholder:
-            board(station: "Stockholm Central", signature: nil, destination: nil, departures: [])
-                .redacted(reason: .placeholder)
+            Group {
+                if family == .systemSmall {
+                    small(station: "Stockholm Central", destination: nil, departures: [])
+                } else {
+                    board(station: "Stockholm Central", signature: nil, destination: nil, departures: [])
+                }
+            }
+            .redacted(reason: .placeholder)
         case .noStation:
             message("No station chosen", detail: "Edit the widget to pick a station, or star one in Tågradar.", icon: "building.columns")
         case .noAPIKey:
