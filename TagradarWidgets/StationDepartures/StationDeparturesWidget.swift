@@ -63,6 +63,8 @@ struct StationDeparturesEntry: TimelineEntry {
 
     let date: Date
     let content: Content
+    /// When the board was fetched: the timeline's later entries carry the same board.
+    var fetchedAt: Date?
 }
 
 struct StationDeparturesProvider: AppIntentTimelineProvider {
@@ -93,7 +95,7 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
         guard case let .board(_, _, _, departures) = entry.content else { return [entry] }
         let horizon = entry.date.addingTimeInterval(3600)
         let moments = Set(departures.compactMap(\.departure).filter { $0 > entry.date && $0 <= horizon })
-        return [entry] + moments.sorted().map { StationDeparturesEntry(date: $0, content: entry.content) }
+        return [entry] + moments.sorted().map { StationDeparturesEntry(date: $0, content: entry.content, fetchedAt: entry.date) }
     }
 
     private func entry(for configuration: StationDeparturesConfigurationIntent) async -> StationDeparturesEntry {
@@ -279,9 +281,12 @@ struct StationDeparturesView: View {
     /// it. Read against the entry's date, which moves on as each train leaves.
     private func small(station: String, destination: String?, departures: [DepartureItem]) -> some View {
         // In the order they actually leave: a late train can go after one advertised later.
+        // As fetched, a train past its time but not reported gone is still there: shown first, as
+        // "Departing now". The later entries, one per departure, move on past each train instead.
+        let isLaterEntry = entry.fetchedAt.map { entry.date > $0 } ?? false
         let upcoming = departures
             .compactMap { item in item.departure.map { (item: item, leaves: $0) } }
-            .filter { $0.leaves > entry.date }
+            .filter { !isLaterEntry || $0.leaves > entry.date }
             .sorted { $0.leaves < $1.leaves }
             .map(\.item)
         return VStack(alignment: .leading, spacing: 2) {
