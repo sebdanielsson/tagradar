@@ -131,6 +131,21 @@ struct TrainGlanceTests {
         #expect(glance.planned == time("10:00"))
     }
 
+    @Test("The countdown format reads in words, to the minute, and stops at zero")
+    func countdownFormat() {
+        // The style `TrainGlanceView` draws, so a change to it (or to how the system formats it)
+        // cannot turn the glance into a clock-like "0:12" unnoticed.
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        func text(_ remaining: TimeInterval, at offset: TimeInterval = 0, _ locale: String = "en_US") -> String {
+            let style = TrainGlance.countdownFormat(from: now, to: now.addingTimeInterval(remaining))
+            return String(style.locale(Locale(identifier: locale)).format(now.addingTimeInterval(offset)).characters)
+        }
+        #expect(text(12.5 * 60) == "12 minutes")
+        #expect(text(125 * 60) == "2 hours, 5 minutes")
+        #expect(text(12.5 * 60, "sv_SE") == "12 minuter")
+        #expect(text(12.5 * 60, at: 15 * 60) == "0 minutes")
+    }
+
     @Test("The glance carries when its data was current, for the stale footer")
     func updatedAt() throws {
         let snapshot = try TrainSnapshot(journey: waiting())

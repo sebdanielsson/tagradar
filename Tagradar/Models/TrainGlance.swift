@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// A followed train boiled down to one moment to count towards, for the places it is read from arm's
 /// length: the CarPlay Dashboard and the Apple Watch Smart Stack. Before the train leaves that is its
@@ -32,6 +33,13 @@ struct TrainGlance: Hashable, Sendable {
     var delay: TimeInterval? {
         guard let planned, let expected else { return nil }
         return expected.timeIntervalSince(planned)
+    }
+
+    /// How the glance counts down from `now` to `target`: "12 minutes", "1 hour, 5 minutes" ("12
+    /// minuter"), to the minute so it does not tick every second, and stopping at zero when the moment
+    /// passes rather than running on into "2 minutes ago" as `.reference(to:)` would.
+    static func countdownFormat(from now: Date, to target: Date) -> SystemFormatStyle.Timer {
+        .timer(countingDownIn: now ..< max(now, target), showsHours: true, maxFieldCount: 2, maxPrecision: .seconds(60))
     }
 
     /// Whether there is still something to count down to at `now`. A target already past when the

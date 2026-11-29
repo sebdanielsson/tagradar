@@ -45,17 +45,16 @@ struct TrainGlanceView: View {
             // Read once: the range below must not start after the target the check just passed.
             let now = Date.now
             if glance.isCountingDown(at: now), let target = glance.target {
-                // "12 minutes", kept current by the system with no update or timeline. Minutes and
-                // hours only, so it does not tick every second, and it stops at zero when the moment
-                // passes rather than running on into "2 minutes ago".
-                Text(
-                    .currentDate,
-                    format: .timer(countingDownIn: now ..< target, showsHours: true, maxFieldCount: 2, maxPrecision: .seconds(60))
-                )
-                .foregroundStyle(heroColor)
-            } else {
+                // Kept current by the system with no update or timeline; see `countdownFormat`.
+                Text(.currentDate, format: TrainGlance.countdownFormat(from: now, to: target))
+                    .foregroundStyle(heroColor)
+            } else if glance.target != nil {
                 Text(glance.phase == .departure ? "Departing now" : "Arriving now")
                     .foregroundStyle(heroColor)
+            } else {
+                // No time at all, not even the timetable's: nothing to say it is leaving now.
+                Text(verbatim: "–")
+                    .foregroundStyle(.secondary)
             }
         case .arrived:
             Text("Arrived").foregroundStyle(.green)
