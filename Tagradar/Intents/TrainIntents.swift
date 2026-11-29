@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import TrafikverketKit
 
 /// "When does my train leave?", answered out loud without opening the app, so it works hands-free
 /// and in CarPlay, where Tågradar has no app of its own: the next saved train, freshly loaded.
@@ -41,12 +42,23 @@ struct FollowNextTrainIntent: LiveActivityIntent {
         guard train.status == .scheduled || train.status == .enRoute || train.status == nil else {
             return .result(dialog: IntentDialog(stringLiteral: sentence))
         }
+        // Siri may have woken the app without making it active, so it has not caught up with
+        // activities that started, or were dismissed, meanwhile.
+        activities.restore()
         // Followed already (from the app, or a start before departure): left as it is, rather than
         // judged anew or overwritten with what Siri just loaded.
         if activities.isFollowing(train.id) {
             await activities.awaitPushRegistration(train.id)
             let following = String(localized: "Following \(train.displayName).")
             return .result(dialog: IntentDialog(stringLiteral: "\(following) \(sentence)"))
+        }
+        // A start before departure that will last further into the trip than one started now: kept.
+        if let start = activities.scheduledStart(for: train.id), LiveActivityController.keepsScheduledStart(train, start: start) {
+            let clock = Format.clock(start)
+            let starts = SwedishTime.calendar.isDateInToday(start)
+                ? String(localized: "Live Activity starts at \(clock)")
+                : String(localized: "Live Activity starts tomorrow at \(clock)")
+            return .result(dialog: IntentDialog(stringLiteral: "\(sentence) \(starts)."))
         }
         guard !LiveActivityController.isTooEarlyToFollow(train) else {
             let early = String(localized: "It is too early to follow it: a Live Activity lasts at most eight hours.")

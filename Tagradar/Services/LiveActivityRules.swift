@@ -44,6 +44,16 @@ extension LiveActivityController {
         return departure.timeIntervalSince(now) > activityLifetime
     }
 
+    /// Whether Siri should leave the train's start before departure to come rather than follow it
+    /// now: an activity started now would be gone before the train arrives, while the scheduled one,
+    /// starting later, lasts further into the trip.
+    nonisolated static func keepsScheduledStart(_ train: TrainSnapshot, start: Date?, now: Date = .now) -> Bool {
+        guard let start, start > now, awaitsDeparture(train), let end = train.bestArrival ?? train.bestDeparture else {
+            return false
+        }
+        return end.timeIntervalSince(now) > activityLifetime
+    }
+
     /// Whether a train can still get a start ahead of departure: it hasn't left, isn't canceled, and
     /// may simply have no journey loaded yet.
     nonisolated static func awaitsDeparture(_ train: TrainSnapshot) -> Bool {
