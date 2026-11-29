@@ -78,9 +78,11 @@ extension TrainGlance {
             expected = state.expectedArrival
             track = nil
         case .canceled:
+            // Called off after boarding (the alighting stop is canceled): what is lost is the arrival.
+            let boarded = state.progress > 0
             phase = .canceled
-            station = attributes.origin(state)
-            planned = attributes.scheduledDeparture(state)
+            station = boarded ? attributes.destination(state) : attributes.origin(state)
+            planned = boarded ? attributes.scheduledArrival(state) : attributes.scheduledDeparture(state)
             expected = nil
             track = nil
         }

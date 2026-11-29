@@ -107,8 +107,19 @@ struct TrainGlanceTests {
         let off = glance(canceled)
         #expect(off.phase == .canceled)
         #expect(off.station == "Cst")
+        #expect(off.planned == time("10:00"))
         #expect(off.expected == nil)
         #expect(!off.isCountingDown(at: time("09:00")))
+
+        // Cut short after the traveller boarded: the arrival is what is called off.
+        let cutShort = try TrainJourney(key: SampleRun.key, announcements: [
+            SampleRun.row("1", .departure, at: "Cst", planned: "10:00", actual: "10:00"),
+            SampleRun.row("2", .arrival, at: "U", planned: "10:40", canceled: true),
+        ])
+        let lost = glance(cutShort)
+        #expect(lost.phase == .canceled)
+        #expect(lost.station == "U")
+        #expect(lost.planned == time("10:40"))
     }
 
     @Test("Drawn once its target has passed, the glance has nothing left to count down")

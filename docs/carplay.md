@@ -15,7 +15,7 @@ Not possible, so don't try:
 - **Opening Tågradar from a widget or Live Activity in CarPlay.**
 - **Live Activity buttons in CarPlay.** CarPlay doesn't show them.
 
-There is no environment value for "this is CarPlay". CarPlay and StandBy both draw `systemSmall` with `showsWidgetContainerBackground == false`, and both are read from arm's length, so they share a layout.
+There is no environment value for "this is CarPlay". CarPlay and StandBy both draw `systemSmall` with `showsWidgetContainerBackground == false`, and both are read from arm's length, so a widget layout for one is one for the other.
 
 The phone is usually locked while it's in CarPlay. Anything a widget reads has to be readable then. Data protection classes A and B are not, which is why `Keychain` stores the user's API key with `kSecAttrAccessibleAfterFirstUnlock` and the SwiftData store keeps the default (class C).
 
