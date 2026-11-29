@@ -41,6 +41,13 @@ struct FollowNextTrainIntent: LiveActivityIntent {
         guard train.status == .scheduled || train.status == .enRoute || train.status == nil else {
             return .result(dialog: IntentDialog(stringLiteral: sentence))
         }
+        // Followed already (from the app, or a start before departure): left as it is, rather than
+        // judged anew or overwritten with what Siri just loaded.
+        if activities.isFollowing(train.id) {
+            await activities.awaitPushRegistration(train.id)
+            let following = String(localized: "Following \(train.displayName).")
+            return .result(dialog: IntentDialog(stringLiteral: "\(following) \(sentence)"))
+        }
         guard !LiveActivityController.isTooEarlyToFollow(train) else {
             let early = String(localized: "It is too early to follow it: a Live Activity lasts at most eight hours.")
             return .result(dialog: IntentDialog(stringLiteral: "\(sentence) \(early)"))

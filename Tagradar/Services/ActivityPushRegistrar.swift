@@ -67,6 +67,11 @@ final class ActivityPushRegistrar {
         accepted.values.contains { $0.registration.trainId == trainID && $0.registration.alerts }
     }
 
+    /// Whether the server has accepted this activity, in this launch or an earlier one.
+    func hasAccepted(activityID: String) -> Bool {
+        accepted[activityID] != nil
+    }
+
     /// Drops what it knows about activities that no longer exist (ended while the app was not running).
     func forgetAllExcept(_ activityIDs: Set<String>) {
         let gone = Set(accepted.keys).subtracting(activityIDs)

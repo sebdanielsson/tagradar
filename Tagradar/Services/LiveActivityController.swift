@@ -58,9 +58,10 @@ final class LiveActivityController {
     }
 
     @ObservationIgnored private var pendingObservers: [String: Task<Void, Never>] = [:]
-    /// Trains whose activity this process has just requested with push and whose token it has not
-    /// yet registered: the only ones worth waiting for (`awaitPushRegistration`). One adopted from an
-    /// earlier launch had its token registered when it started; one refused push never gets one.
+    /// Trains whose activity has push but whose token the server has not accepted yet: the only
+    /// ones worth waiting for (`awaitPushRegistration`). One this process requested, or one adopted
+    /// that the server never accepted (a scheduled start that began while the app was not running);
+    /// not one adopted that it did accept in an earlier launch, nor one refused push.
     @ObservationIgnored private var awaitingToken: Set<String> = []
     /// Scheduled activities this controller is ending right now. `reconcile` leaves them alone:
     /// still pending but no longer recorded, they would otherwise look like a lost record.
@@ -122,6 +123,9 @@ final class LiveActivityController {
             let trainID = activity.attributes.trainID
             followedIDs.insert(trainID)
             activityIDs[trainID] = activity.id
+            if registrar.isEnabled, !registrar.hasAccepted(activityID: activity.id) {
+                awaitingToken.insert(trainID)
+            }
             observe(activityID: activity.id, trainID: trainID)
         }
         let pending = all.filter { $0.activityState == .pending }
@@ -444,7 +448,8 @@ final class LiveActivityController {
         // Only for an activity this process requested with push and whose first token has not been
         // registered yet: any other has been already or will never get one.
         let deadline = ContinuousClock.now.advanced(by: limit)
-        while awaitingToken.contains(trainID), activityIDs[trainID] != nil, ContinuousClock.now < deadline {
+        // A cancelled sleep returns at once, so a cancelled intent stops here rather than spin.
+        while awaitingToken.contains(trainID), activityIDs[trainID] != nil, ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(200))
         }
     }
