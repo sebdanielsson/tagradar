@@ -782,6 +782,16 @@
         }
       }
     },
+    "Live Activity starts tomorrow at %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity startar i morgon %@"
+          }
+        }
+      }
+    },
     "Live connection": {
       "localizations": {
         "sv": {
