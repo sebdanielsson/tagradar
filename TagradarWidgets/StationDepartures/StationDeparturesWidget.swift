@@ -63,7 +63,8 @@ struct StationDeparturesEntry: TimelineEntry {
 
     let date: Date
     let content: Content
-    /// When the board was fetched: the timeline's later entries carry the same board.
+    /// Set on the timeline's later entries, which carry the same board: when it was fetched. Nil on
+    /// the entry that did the fetching, which the small layout treats as the first.
     var fetchedAt: Date?
 }
 
