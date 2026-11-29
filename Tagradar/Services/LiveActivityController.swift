@@ -427,6 +427,18 @@ final class LiveActivityController {
         await registerForPushes(trainID)
     }
 
+    /// Waits up to `limit` for the train's push token and registers it with the push server: an
+    /// activity started while the app runs in the background only for Siri would otherwise risk
+    /// iOS suspending the app before the token arrives, leaving the activity without updates.
+    func awaitPushRegistration(_ trainID: String, limit: Duration = .seconds(5)) async {
+        guard registrar.isEnabled else { return }
+        let deadline = ContinuousClock.now.advanced(by: limit)
+        while tokens[trainID] == nil, activityIDs[trainID] != nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        await registerForPushes(trainID)
+    }
+
     private func registerForPushes(_ trainID: String) async {
         guard let activityID = activityIDs[trainID], tokens[trainID] != nil else { return }
         let preferences = await pushPreferences(trainID)

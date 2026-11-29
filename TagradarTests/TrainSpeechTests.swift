@@ -57,11 +57,9 @@ struct TrainSpeechTests {
         formatter.dateTimeStyle = .named
         // 30.5 hours, two midnights away.
         #expect(TrainSpeech.relative(dayAfterTomorrow, now: lateEvening) == formatter.localizedString(from: DateComponents(day: 2)))
-        // Under a day: the plain elapsed time.
-        #expect(TrainSpeech.relative(tomorrowMorning, now: lateEvening) == formatter.localizedString(
-            for: tomorrowMorning,
-            relativeTo: lateEvening
-        ))
+        // Under a day: hours and minutes, not just the whole hours the formatter would keep.
+        #expect(TrainSpeech.relative(tomorrowMorning, now: lateEvening) == "in 8 hours, 30 minutes")
+        #expect(TrainSpeech.relative(lateEvening.addingTimeInterval(119 * 60), now: lateEvening) == "in 1 hour, 59 minutes")
     }
 
     @Test("Under way it speaks of the arrival; arrived and canceled say just that")
@@ -75,5 +73,22 @@ struct TrainSpeechTests {
         #expect(TrainSpeech.sentence(for: train(status: .arrived), names: .empty, now: now) == "SJ Snabbtåg 837 has arrived at Cst.")
         #expect(TrainSpeech.sentence(for: train(status: .canceled), names: .empty, now: now) == "SJ Snabbtåg 837 is canceled.")
         #expect(TrainSpeech.sentence(for: train(status: nil), names: .empty, now: now) == "SJ Snabbtåg 837 has no departure time yet.")
+    }
+
+    @Test("Siri asks about trains not over by their journey, or with none cached, within the current-run window")
+    func candidates() {
+        func saved(_ ident: String, departsIn minutes: Double, status: TrainJourney.Status? = nil) -> TrainSnapshot {
+            var snapshot = TrainSnapshot(favorite: FavoriteTrain(key: TrainKey(ident: ident, departureDate: .now), journey: nil))
+            snapshot.scheduledDeparture = Date.now.addingTimeInterval(minutes * 60)
+            snapshot.scheduledArrival = Date.now.addingTimeInterval((minutes + 60) * 60)
+            snapshot.status = status
+            return snapshot
+        }
+        let later = saved("3", departsIn: 300)
+        let arrived = saved("1", departsIn: -90, status: .arrived)
+        // No journey cached: arrived an hour and a half ago by the timetable, but within the window.
+        let uncachedRecent = saved("2", departsIn: -150)
+        let ids = TrainMonitor.siriCandidates([(later, true), (arrived, true), (uncachedRecent, false)]).map(\.ident)
+        #expect(ids == ["2", "3"])
     }
 }

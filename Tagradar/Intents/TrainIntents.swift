@@ -52,6 +52,9 @@ struct FollowNextTrainIntent: LiveActivityIntent {
             let failed = String(localized: "Could not start Live Activity")
             return .result(dialog: IntentDialog(stringLiteral: "\(failed). \(sentence)"))
         }
+        // Siri may have launched the app just for this: register the activity with the push server
+        // before answering, after which iOS can suspend the app.
+        await activities.awaitPushRegistration(train.id)
         let following = String(localized: "Following \(train.displayName).")
         return .result(dialog: IntentDialog(stringLiteral: "\(following) \(sentence)"))
     }

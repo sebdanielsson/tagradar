@@ -852,6 +852,16 @@
         }
       }
     },
+    "in %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "om %@"
+          }
+        }
+      }
+    },
     "Information owner": {
       "localizations": {
         "sv": {

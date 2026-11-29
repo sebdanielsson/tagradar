@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import TrafikverketKit
 
 /// A saved train as one sentence for Siri to say: when it leaves (or arrives, once under way), how
@@ -34,7 +35,7 @@ enum TrainSpeech {
         }
     }
 
-    /// "in 35 minutes", "in 2 hours", "tomorrow": the answer to "how much of a hurry am I in". A
+    /// "in 35 minutes", "in 1 hour, 59 minutes", "tomorrow": the answer to "how much of a hurry am I in". A
     /// time already past, before the departure or arrival has been reported, reads "now" rather
     /// than "3 minutes ago", as the glance says "Departing now".
     ///
@@ -45,10 +46,17 @@ enum TrainSpeech {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.dateTimeStyle = .named
-        if target.timeIntervalSince(now) >= 24 * 3600 {
+        let ahead = target.timeIntervalSince(now)
+        if ahead >= 24 * 3600 {
             let calendar = SwedishTime.calendar
             let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: target)).day
             return formatter.localizedString(from: DateComponents(day: max(days ?? 1, 1)))
+        }
+        // Hours and minutes, as the glance counts down: the formatter alone keeps only the largest
+        // whole unit, so 1 h 59 min would be "in 1 hour".
+        if ahead >= 60 {
+            let duration = String(TrainGlance.countdownFormat(from: now, to: target).format(now).characters)
+            return String(localized: "in \(duration)")
         }
         return formatter.localizedString(for: target, relativeTo: now)
     }

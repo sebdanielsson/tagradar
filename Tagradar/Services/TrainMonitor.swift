@@ -213,18 +213,12 @@ final class TrainMonitor {
     /// one, so a train that has just arrived gives way to the one after it.
     func nextSavedTrain() async -> TrainSnapshot? {
         let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
-        let candidates = favorites.compactMap { favorite -> TrainSnapshot? in
+        let candidates = Self.siriCandidates(favorites.map { favorite in
             var snapshot = TrainSnapshot(favorite: favorite)
-            if let journey = journeys.cached(favorite.key) {
-                snapshot.apply(journey)
-                return snapshot.isOver ? nil : snapshot
-            }
-            // Nothing cached (Siri often launches the app just for this): only the timetable to go
-            // by, so the generous window, and the fresh load below decides.
-            let current = TrainSnapshot.isCurrentRun(departureDate: snapshot.departureDate, scheduledArrival: snapshot.scheduledArrival)
-            return current ? snapshot : nil
-        }
-        .sorted(by: TrainSnapshot.listedBefore)
+            guard let journey = journeys.cached(favorite.key) else { return (snapshot, false) }
+            snapshot.apply(journey)
+            return (snapshot, true)
+        })
         // A few at most: each one is a network round while Siri waits.
         for var candidate in candidates.prefix(3) {
             if let journey = try? await journeys.load(candidate.key, force: true) {
@@ -237,6 +231,23 @@ final class TrainMonitor {
         // All three were over (runs that ended within the window on a cold launch): the next one
         // still ahead by what is known, rather than no train at all.
         return candidates.dropFirst(3).first { !$0.isOver }
+    }
+
+    /// The saved trains worth asking about, in listing order: those not over by their cached journey,
+    /// and, for those with nothing cached (Siri often launches the app just for this), those within
+    /// the generous current-run window, since the timetable is all there is to go by and the fresh
+    /// load decides.
+    nonisolated static func siriCandidates(_ trains: [(snapshot: TrainSnapshot, hasJourney: Bool)]) -> [TrainSnapshot] {
+        trains.compactMap { train in
+            if train.hasJourney {
+                return train.snapshot.isOver ? nil : train.snapshot
+            }
+            let current = TrainSnapshot.isCurrentRun(
+                departureDate: train.snapshot.departureDate, scheduledArrival: train.snapshot.scheduledArrival
+            )
+            return current ? train.snapshot : nil
+        }
+        .sorted(by: TrainSnapshot.listedBefore)
     }
 
     // MARK: Starting before departure
