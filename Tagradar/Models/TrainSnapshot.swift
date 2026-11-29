@@ -107,7 +107,7 @@ struct TrainSnapshot: Hashable, Sendable, Identifiable {
     }
 
     /// The order saved runs are listed in, shared by the app's saved list and the widgets so they
-    /// agree on which train is next: by `listingDeparture`, the id breaking ties (runs with no time
+    /// list them the same way: by `listingDeparture`, the id breaking ties (runs with no time
     /// cached yet, or leaving together), because `sorted` is not stable and the widget's "next
     /// train" must not swap between reloads.
     static func listedBefore(_ lhs: TrainSnapshot, _ rhs: TrainSnapshot) -> Bool {
