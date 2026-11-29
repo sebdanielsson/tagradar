@@ -80,7 +80,7 @@ private struct TrainActivityView: View {
 
     var body: some View {
         if family == .small {
-            TrainGlanceView(glance: TrainGlance(state: context.state, attributes: context.attributes))
+            TrainGlanceView(glance: TrainGlance(state: context.state, attributes: context.attributes), isStale: context.isStale)
         } else {
             LockScreenTrainView(context: context)
         }

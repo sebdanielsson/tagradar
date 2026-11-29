@@ -20,6 +20,8 @@ struct TrainGlance: Hashable, Sendable {
     var expected: Date?
     /// The platform at `station`, when known.
     var track: String?
+    /// When the data was current.
+    var updatedAt: Date?
 
     /// The moment the glance is about: the estimate when there is one, otherwise the timetable.
     var target: Date? {
@@ -32,9 +34,9 @@ struct TrainGlance: Hashable, Sendable {
         return expected.timeIntervalSince(planned)
     }
 
-    /// Whether there is still something to count down to at `now`. A Live Activity cannot redraw by
-    /// itself when the moment comes, so a target already past when it is drawn shows "Departing now"
-    /// or "Arriving now" until the next update says what actually happened.
+    /// Whether there is still something to count down to at `now`. A target already past when the
+    /// glance is drawn reads "Departing now" or "Arriving now" until the next update says what
+    /// actually happened; one that passes while it is on screen stops the countdown at zero.
     func isCountingDown(at now: Date) -> Bool {
         guard phase == .departure || phase == .arrival, let target else { return false }
         return target > now
@@ -47,6 +49,7 @@ extension TrainGlance {
     /// banner does.
     init(state: TrainActivityAttributes.ContentState, attributes: TrainActivityAttributes) {
         ident = attributes.ident
+        updatedAt = state.updatedAt
         switch state.status {
         case .scheduled:
             phase = .departure
@@ -76,13 +79,13 @@ extension TrainGlance {
     }
 
     /// The alighting stop's platform, when the state can tell. `upcoming` lists the stops after the
-    /// next one, at most three of them: when it is empty the next stop is where the trip ends, and
-    /// when it is shorter than that its last entry is. A full list may stop short of the end.
+    /// next one, at most `upcomingLimit` of them: when it is empty the next stop is where the trip
+    /// ends, and when it is shorter than that its last entry is. A full list may stop short of the end.
     private static func arrivalTrack(_ state: TrainActivityAttributes.ContentState) -> String? {
         if state.upcoming.isEmpty {
             return state.nextStopTrack
         }
-        if state.upcoming.count < 3 {
+        if state.upcoming.count < TrainActivityAttributes.ContentState.upcomingLimit {
             return state.upcoming.last?.track
         }
         return nil

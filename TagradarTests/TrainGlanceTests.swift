@@ -111,7 +111,7 @@ struct TrainGlanceTests {
         #expect(!off.isCountingDown(at: time("09:00")))
     }
 
-    @Test("The countdown stops at its target instead of running past it")
+    @Test("Drawn once its target has passed, the glance has nothing left to count down")
     func countdownEnds() throws {
         let glance = try glance(waiting())
         #expect(glance.isCountingDown(at: time("10:03")))
@@ -129,5 +129,13 @@ struct TrainGlanceTests {
         let glance = TrainGlance(state: state, attributes: attributes)
         #expect(glance.station == "Cst")
         #expect(glance.planned == time("10:00"))
+    }
+
+    @Test("The glance carries when its data was current, for the stale footer")
+    func updatedAt() throws {
+        let snapshot = try TrainSnapshot(journey: waiting())
+        let state = TrainActivityAttributes.ContentState(snapshot: snapshot, names: .empty)
+        let glance = TrainGlance(state: state, attributes: TrainActivityAttributes(snapshot: snapshot, names: .empty))
+        #expect(glance.updatedAt == state.updatedAt)
     }
 }

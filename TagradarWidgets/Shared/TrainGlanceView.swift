@@ -6,6 +6,8 @@ import SwiftUI
 /// Activities — and minutes rather than a ticking seconds counter, which only distracts a driver.
 struct TrainGlanceView: View {
     let glance: TrainGlance
+    /// Updates have stopped arriving: the countdown is dimmed and the footer says how old it is.
+    var isStale = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -40,11 +42,17 @@ struct TrainGlanceView: View {
     private var hero: some View {
         switch glance.phase {
         case .departure, .arrival:
-            if glance.isCountingDown(at: .now), let target = glance.target {
-                // "in 12 minutes", kept current by the system with no update or timeline; minutes
-                // and hours only, so it does not tick every second.
-                Text(.currentDate, format: .reference(to: target, allowedFields: [.hour, .minute]))
-                    .foregroundStyle(heroColor)
+            // Read once: the range below must not start after the target the check just passed.
+            let now = Date.now
+            if glance.isCountingDown(at: now), let target = glance.target {
+                // "12 minutes", kept current by the system with no update or timeline. Minutes and
+                // hours only, so it does not tick every second, and it stops at zero when the moment
+                // passes rather than running on into "2 minutes ago".
+                Text(
+                    .currentDate,
+                    format: .timer(countingDownIn: now ..< target, showsHours: true, maxFieldCount: 2, maxPrecision: .seconds(60))
+                )
+                .foregroundStyle(heroColor)
             } else {
                 Text(glance.phase == .departure ? "Departing now" : "Arriving now")
                     .foregroundStyle(heroColor)
@@ -58,13 +66,17 @@ struct TrainGlanceView: View {
 
     private var footer: some View {
         HStack(spacing: 4) {
-            switch glance.phase {
-            case .departure:
-                Text("Departs").foregroundStyle(.secondary)
-            case .arrival:
-                Text("Arrives").foregroundStyle(.secondary)
-            case .arrived, .canceled:
-                EmptyView()
+            if isStale {
+                Text("Updated \(Format.clock(glance.updatedAt))").foregroundStyle(.secondary)
+            } else {
+                switch glance.phase {
+                case .departure:
+                    Text("Departs").foregroundStyle(.secondary)
+                case .arrival:
+                    Text("Arrives").foregroundStyle(.secondary)
+                case .arrived, .canceled:
+                    EmptyView()
+                }
             }
             TimePair(planned: glance.planned, expected: glance.expected, canceled: glance.phase == .canceled, font: .caption)
         }
@@ -72,8 +84,10 @@ struct TrainGlanceView: View {
         .lineLimit(1)
     }
 
-    /// Plain while on time, so colour means something: orange or red once the train is late.
+    /// Plain while on time, so colour means something: orange or red once the train is late. Dimmed
+    /// when stale, since the estimate it counts towards may have moved.
     private var heroColor: Color {
+        guard !isStale else { return .secondary }
         let severity = DelaySeverity.of(delay: glance.delay, canceled: false)
         return severity == .onTime || severity == .unknown ? .primary : severity.color
     }

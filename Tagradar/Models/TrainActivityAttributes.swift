@@ -33,6 +33,10 @@ struct TrainActivityAttributes: ActivityAttributes {
         /// The stops after the next one, so the activity can show what is coming without another update.
         var upcoming: [UpcomingStop] = []
 
+        /// How many stops `upcoming` keeps at most. The push server keeps as many
+        /// (server/src/contentState.ts), and `TrainGlance` relies on it to tell a short list from a cut one.
+        static let upcomingLimit = 3
+
         struct UpcomingStop: Codable, Hashable, Sendable {
             var name: String
             var expected: Date?
@@ -75,7 +79,7 @@ struct TrainActivityAttributes: ActivityAttributes {
             scheduledArrival = snapshot.scheduledArrival
             progress = snapshot.progress
             updatedAt = snapshot.updatedAt ?? .now
-            upcoming = snapshot.upcomingStops.prefix(3).map {
+            upcoming = snapshot.upcomingStops.prefix(Self.upcomingLimit).map {
                 UpcomingStop(name: names.shortName($0.signature), expected: $0.expected, track: $0.track)
             }
         }
