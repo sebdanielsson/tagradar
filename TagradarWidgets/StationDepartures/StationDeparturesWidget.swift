@@ -287,7 +287,8 @@ struct StationDeparturesView: View {
         let upcoming = departures
             .compactMap { item in item.departure.map { (item: item, leaves: $0) } }
             .filter { !isLaterEntry || $0.leaves > entry.date }
-            .sorted { $0.leaves < $1.leaves }
+            // The id breaks ties: two trains in the same minute must not swap between entries.
+            .sorted { ($0.leaves, $0.item.id) < ($1.leaves, $1.item.id) }
             .map(\.item)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {

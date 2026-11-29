@@ -31,6 +31,13 @@ The phone is usually locked while it's in CarPlay. Anything a widget reads has t
 
 It is built only from `ContentState` fields that already exist, so the push server needed no change. Alerts the server sends with a push, such as a track change, reach CarPlay as notifications on their own.
 
+## Widgets
+
+- **Saved train, small:** where it is drawn without its background (CarPlay, StandBy, the iPad Lock Screen), it shows the same `TrainGlanceView` as the Live Activity, built with `TrainGlance(snapshot:names:)`. A second timeline entry at the countdown's target makes it say "Departing now" on time instead of at the next reload.
+- **Departures, small:** the next train as a countdown, its time, destination and track, then the two after it. For this size only, the timeline has an entry at each departure in the next hour, so the countdown moves on to the following train without a reload. The first entry also shows a train past its time whose departure hasn't been reported, as "Departing now".
+- **Departures, filtered to a destination:** an optional second station on the widget ("Uppsala C → Stockholm C") keeps only trains that call there later. Trafikverket can't filter by a later stop, so the board's train numbers are looked up among the destination's arrivals (`TrainService.arrivals(to:idents:start:hours:)`) and paired by run (`TrainService.pairing`). Each row then shows when the train gets there.
+- **Boards in general:** fetched from half an hour back, so a delayed train still at the platform stays until its departure is reported. Times prefer the actual time, then the estimate, then the timetable.
+
 ## Testing
 
 - The CarPlay Simulator (Additional Tools for Xcode) with a real iPhone connected over USB. Lock the phone, and check light and dark mode.
