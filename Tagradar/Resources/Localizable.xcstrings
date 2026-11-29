@@ -232,6 +232,16 @@
         }
       }
     },
+    "Arrives": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ankommer"
+          }
+        }
+      }
+    },
     "Arrives %@": {
       "localizations": {
         "sv": {
@@ -248,6 +258,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ankommer %@."
+          }
+        }
+      }
+    },
+    "Arriving now": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ankommer nu"
           }
         }
       }
@@ -478,6 +498,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Avg"
+          }
+        }
+      }
+    },
+    "Departing now": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avgår nu"
           }
         }
       }

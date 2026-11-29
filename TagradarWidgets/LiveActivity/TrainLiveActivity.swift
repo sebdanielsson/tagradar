@@ -2,11 +2,12 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// Lock Screen banner and Dynamic Island for a followed train.
+/// Lock Screen banner, Dynamic Island, and the CarPlay Dashboard and Apple Watch Smart Stack glance
+/// for a followed train.
 struct TrainLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TrainActivityAttributes.self) { context in
-            LockScreenTrainView(context: context)
+            TrainActivityView(context: context)
                 .activityBackgroundTint(Color(.systemBackground).opacity(0.85))
                 .activitySystemActionForegroundColor(.primary)
                 .widgetURL(context.attributes.deepLink)
@@ -57,6 +58,9 @@ struct TrainLiveActivity: Widget {
             .widgetURL(context.attributes.deepLink)
             .keylineTint(WidgetStyle.statusColor(context.state.status, delay: context.state.delay))
         }
+        // CarPlay and the Smart Stack draw the small family. Without it CarPlay falls back to the
+        // Dynamic Island's compact views: a train number and a delay, but not when it leaves.
+        .supplementalActivityFamilies([.small])
     }
 
     private func minimalSymbol(_ state: TrainActivityAttributes.ContentState) -> String {
@@ -64,6 +68,21 @@ struct TrainLiveActivity: Widget {
         case .canceled: "xmark.circle.fill"
         case .arrived: "checkmark.circle.fill"
         default: "train.side.front.car"
+        }
+    }
+}
+
+/// The glance where the activity is read from arm's length (the small family: the CarPlay Dashboard,
+/// the Apple Watch Smart Stack), the full banner everywhere else.
+private struct TrainActivityView: View {
+    let context: ActivityViewContext<TrainActivityAttributes>
+    @Environment(\.activityFamily) private var family
+
+    var body: some View {
+        if family == .small {
+            TrainGlanceView(glance: TrainGlance(state: context.state, attributes: context.attributes), isStale: context.isStale)
+        } else {
+            LockScreenTrainView(context: context)
         }
     }
 }
