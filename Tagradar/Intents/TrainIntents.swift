@@ -52,6 +52,10 @@ struct FollowNextTrainIntent: LiveActivityIntent {
             let following = String(localized: "Following \(train.displayName).")
             return .result(dialog: IntentDialog(stringLiteral: "\(following) \(sentence)"))
         }
+        guard activities.isAvailable else {
+            let off = String(localized: "Live Activities are turned off for Tågradar.")
+            return .result(dialog: IntentDialog(stringLiteral: "\(off) \(sentence)"))
+        }
         // A start before departure that will last further into the trip than one started now: kept.
         if let start = activities.scheduledStart(for: train.id), LiveActivityController.keepsScheduledStart(train, start: start) {
             let clock = Format.clock(start)
@@ -63,10 +67,6 @@ struct FollowNextTrainIntent: LiveActivityIntent {
         guard !LiveActivityController.isTooEarlyToFollow(train) else {
             let early = String(localized: "It is too early to follow it: a Live Activity lasts at most eight hours.")
             return .result(dialog: IntentDialog(stringLiteral: "\(sentence) \(early)"))
-        }
-        guard activities.isAvailable else {
-            let off = String(localized: "Live Activities are turned off for Tågradar.")
-            return .result(dialog: IntentDialog(stringLiteral: "\(off) \(sentence)"))
         }
         do {
             try activities.follow(train, names: names)

@@ -107,6 +107,7 @@ final class LiveActivityController {
         for (trainID, activityID) in activityIDs where !running.contains(activityID) {
             activityIDs[trainID] = nil
             tokens[trainID] = nil
+            awaitingToken.remove(trainID)
             followedIDs.remove(trainID)
             observers.removeValue(forKey: activityID)?.cancel()
             // The observer would have told the server through `stopped`; it is gone, so tell it here.
