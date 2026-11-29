@@ -17,15 +17,38 @@ enum TravelTime {
         request.source = MKMapItem(location: origin, address: nil)
         request.destination = MKMapItem(location: station, address: nil)
         request.transportType = .automobile
-        // Bounded: the widget waits for this before it can return its timeline at all.
-        let directions = MKDirections(request: request)
-        let timeout = Task {
-            try? await Task.sleep(for: .seconds(8))
-            directions.cancel()
+        guard let drive = await expectedTravelTime(MKDirections(request: request), timeout: .seconds(8)) else { return nil }
+        return TimeToSpare(drive: drive, departure: departure, estimatedAt: now, station: signature)
+    }
+
+    /// The request's answer, or nil after `timeout`: the widget waits for this before it can return
+    /// its timeline at all. Raced against a timer rather than relying on `cancel()` to end the wait,
+    /// which MapKit does not promise.
+    private static func expectedTravelTime(_ directions: MKDirections, timeout: Duration) async -> TimeInterval? {
+        let answer = Once<TimeInterval?>()
+        return await withCheckedContinuation { continuation in
+            answer.continuation = continuation
+            Task {
+                let eta = try? await directions.calculateETA()
+                answer.resume(with: eta?.expectedTravelTime)
+            }
+            Task {
+                try? await Task.sleep(for: timeout)
+                directions.cancel()
+                answer.resume(with: nil)
+            }
         }
-        defer { timeout.cancel() }
-        guard let eta = try? await directions.calculateETA() else { return nil }
-        return TimeToSpare(drive: eta.expectedTravelTime, departure: departure, estimatedAt: now, station: signature)
+    }
+}
+
+/// Resumes a continuation with the first value given and ignores the rest.
+@MainActor
+private final class Once<Value: Sendable> {
+    var continuation: CheckedContinuation<Value, Never>?
+
+    func resume(with value: Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }
 

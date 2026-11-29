@@ -832,12 +832,12 @@
         }
       }
     },
-    "From where you are now, with Apple Maps, plus five minutes to the platform.": {
+    "From your location in the last few minutes, with Apple Maps, plus five minutes to the platform.": {
       "localizations": {
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Från där du är nu, med Apple Kartor, plus fem minuter till plattformen."
+            "value": "Från din plats de senaste minuterna, med Apple Kartor, plus fem minuter till plattformen."
           }
         }
       }

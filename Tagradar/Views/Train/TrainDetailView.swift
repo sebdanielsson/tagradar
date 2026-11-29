@@ -75,13 +75,13 @@ struct TrainDetailView: View {
                     }
                     if let spare {
                         Section {
-                            // Redrawn each minute so "leave by" turns into "leave now" on time.
-                            TimelineView(.periodic(from: .now, by: 60)) { context in
+                            // Redrawn at the "leave by" moment, so it turns into "leave now" on time.
+                            TimelineView(.explicit([spare.leaveBy])) { context in
                                 DriveLine(spare: spare, now: context.date)
                                     .font(.body)
                             }
                         } footer: {
-                            Text("From where you are now, with Apple Maps, plus five minutes to the platform.")
+                            Text("From your location in the last few minutes, with Apple Maps, plus five minutes to the platform.")
                         }
                     }
                 }
@@ -304,8 +304,9 @@ struct TrainDetailView: View {
     }
 
     /// The drive to the boarding station for a saved train that leaves within a few hours, when the
-    /// user has let the app use their location (this never asks). Maps is asked again only once the
-    /// estimate is stale; a departure that moves in between just moves the "leave by" time.
+    /// user has let the app use their location (this never asks). Maps is asked again a few minutes
+    /// before the estimate goes stale, with the old one still on screen; a departure that moves in
+    /// between just moves the "leave by" time.
     private func estimateDrive() async {
         guard let favorite, let journey, journey.key.id == effectiveKey?.id, deps.location.isAuthorized else {
             spare = nil
@@ -318,22 +319,40 @@ struct TrainDetailView: View {
             spare = nil
             return
         }
-        if var fresh = spare, fresh.isFresh(at: .now), fresh.station == snapshot.originSignature {
-            fresh.departure = departure
-            spare = fresh
+        if var current = spare, current.station == snapshot.originSignature, current.isFresh(at: .now) {
+            current.departure = departure
+            spare = current
+            // Kept as it is until a few minutes before it expires, then renewed in place.
+            if current.isFresh(at: .now.addingTimeInterval(3 * 60)) {
+                return
+            }
+        } else {
+            // Stale, or for another station: gone until there is a new one.
+            spare = nil
+        }
+        // The waits below may outlive this task: a result that comes back after the train or its
+        // stop changed is dropped, not shown under the new one.
+        guard let here = await locationFix(), !Task.isCancelled else {
+            dropIfStale()
             return
         }
-        // Stale, or for another station: gone until there is a new one.
-        spare = nil
-        // The waits below may outlive this task (Maps does not stop when cancelled): a result that
-        // comes back after the train or its stop changed is dropped, not shown under the new one.
-        guard let here = await locationFix(), !Task.isCancelled else { return }
         let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
         let estimate = await TravelTime.timeToSpare(
             from: here, to: destination, signature: snapshot.originSignature, departure: departure
         )
         guard !Task.isCancelled else { return }
-        spare = estimate
+        if let estimate {
+            spare = estimate
+        } else {
+            dropIfStale()
+        }
+    }
+
+    /// No renewal came: the old estimate stays only while it is still fresh.
+    private func dropIfStale() {
+        if let spare, !spare.isFresh(at: .now) {
+            self.spare = nil
+        }
     }
 
     /// The current location, or nil after ten seconds: CoreLocation can stay silent indoors.
