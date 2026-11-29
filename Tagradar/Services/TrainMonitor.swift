@@ -208,15 +208,30 @@ final class TrainMonitor {
     // MARK: Siri
 
     /// The next saved train that is not over, freshly loaded: what Siri is asked about. In the same
-    /// order as the saved list and the widgets, so "my next train" is the one they show first.
+    /// order as the saved list and the widgets, so "my next train" is the one they show first. Judged
+    /// on the cached journey first, so a train running late is not taken for over, then on the fresh
+    /// one, so a train that has just arrived gives way to the one after it.
     func nextSavedTrain() async -> TrainSnapshot? {
         let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
-        let upcoming = favorites.map(TrainSnapshot.init(favorite:)).filter { !$0.isOver }
-        guard var next = upcoming.min(by: TrainSnapshot.listedBefore) else { return nil }
-        if let journey = try? await journeys.load(next.key, force: true) {
-            next.apply(journey)
+        let candidates = favorites.map { favorite in
+            var snapshot = TrainSnapshot(favorite: favorite)
+            if let journey = journeys.cached(favorite.key) {
+                snapshot.apply(journey)
+            }
+            return snapshot
         }
-        return next
+        .filter { !$0.isOver }
+        .sorted(by: TrainSnapshot.listedBefore)
+        // A few at most: each one is a network round while Siri waits.
+        for var candidate in candidates.prefix(3) {
+            if let journey = try? await journeys.load(candidate.key, force: true) {
+                candidate.apply(journey)
+            }
+            if !candidate.isOver {
+                return candidate
+            }
+        }
+        return nil
     }
 
     // MARK: Starting before departure

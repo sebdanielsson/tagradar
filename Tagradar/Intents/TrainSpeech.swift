@@ -33,12 +33,14 @@ enum TrainSpeech {
         }
     }
 
-    /// "in 35 minutes", "in 2 hours", "tomorrow": the answer to "how much of a hurry am I in".
+    /// "in 35 minutes", "in 2 hours", "tomorrow": the answer to "how much of a hurry am I in". A
+    /// time already past, before the departure or arrival has been reported, reads "now" rather
+    /// than "3 minutes ago", as the glance says "Departing now".
     static func relative(_ date: Date, now: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.dateTimeStyle = .named
-        return formatter.localizedString(for: date, relativeTo: now)
+        return formatter.localizedString(for: max(date, now), relativeTo: now)
     }
 
     /// "4 minutes late", or nothing when the train is on time or early.

@@ -41,6 +41,12 @@ struct TrainSpeechTests {
         #expect(TrainSpeech.sentence(for: oneLate, names: .empty, now: now).contains("1 minute late"))
     }
 
+    @Test("A time already past, not yet reported, is now rather than minutes ago")
+    func overdue() {
+        #expect(TrainSpeech.relative(now.addingTimeInterval(-3 * 60), now: now) == TrainSpeech.relative(now, now: now))
+        #expect(!TrainSpeech.relative(now.addingTimeInterval(-3 * 60), now: now).contains("ago"))
+    }
+
     @Test("Under way it speaks of the arrival; arrived and canceled say just that")
     func otherStates() {
         var aboard = train(status: .enRoute)
