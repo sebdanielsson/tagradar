@@ -162,12 +162,22 @@ struct TrainSnapshotTests {
         boardingLater.boardingSignature = "U"
         boardingLater.boardingTime = SampleRun.key.departureDate.addingTimeInterval(9 * 3600)
         let order = [evening, morning, boardingLater].map(TrainSnapshot.init(favorite:))
-            .sorted { $0.listingDeparture < $1.listingDeparture }
+            .sorted(by: TrainSnapshot.listedBefore)
             .map(\.ident)
         #expect(order == ["2", "3", "1"])
         // No time cached yet: the run's day is all there is.
         let unknown = TrainSnapshot(favorite: FavoriteTrain(key: SampleRun.key, journey: nil))
         #expect(unknown.listingDeparture == SampleRun.key.departureDate)
+    }
+
+    @Test("Runs listed at the same time keep one order, whichever way round they come")
+    func listingTieBreak() {
+        let day = SampleRun.key.departureDate
+        let first = TrainSnapshot(favorite: FavoriteTrain(key: TrainKey(ident: "10", departureDate: day), journey: nil))
+        let second = TrainSnapshot(favorite: FavoriteTrain(key: TrainKey(ident: "20", departureDate: day), journey: nil))
+        #expect(first.listingDeparture == second.listingDeparture)
+        #expect([first, second].sorted(by: TrainSnapshot.listedBefore) == [second, first].sorted(by: TrainSnapshot.listedBefore))
+        #expect(TrainSnapshot.listedBefore(first, second) != TrainSnapshot.listedBefore(second, first))
     }
 }
 
