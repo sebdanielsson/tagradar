@@ -1,4 +1,5 @@
 import Foundation
+import TrafikverketKit
 
 /// A saved train as one sentence for Siri to say: when it leaves (or arrives, once under way), how
 /// long that is from now, how late it is and from which track. Spoken, so it is the whole answer
@@ -36,11 +37,20 @@ enum TrainSpeech {
     /// "in 35 minutes", "in 2 hours", "tomorrow": the answer to "how much of a hurry am I in". A
     /// time already past, before the departure or arrival has been reported, reads "now" rather
     /// than "3 minutes ago", as the glance says "Departing now".
+    ///
+    /// A day or more ahead it names the calendar day ("tomorrow", "in 2 days"): the formatter counts
+    /// 24-hour periods, which would call a train 30 hours after a late evening "tomorrow".
     static func relative(_ date: Date, now: Date) -> String {
+        let target = max(date, now)
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.dateTimeStyle = .named
-        return formatter.localizedString(for: max(date, now), relativeTo: now)
+        if target.timeIntervalSince(now) >= 24 * 3600 {
+            let calendar = SwedishTime.calendar
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: target)).day
+            return formatter.localizedString(from: DateComponents(day: max(days ?? 1, 1)))
+        }
+        return formatter.localizedString(for: target, relativeTo: now)
     }
 
     /// "4 minutes late", or nothing when the train is on time or early.

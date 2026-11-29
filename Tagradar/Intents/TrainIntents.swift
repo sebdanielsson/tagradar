@@ -45,7 +45,13 @@ struct FollowNextTrainIntent: LiveActivityIntent {
             let off = String(localized: "Live Activities are turned off for Tågradar.")
             return .result(dialog: IntentDialog(stringLiteral: "\(off) \(sentence)"))
         }
-        try activities.follow(train, names: names)
+        do {
+            try activities.follow(train, names: names)
+        } catch {
+            // Still worth hearing when the train leaves.
+            let failed = String(localized: "Could not start Live Activity")
+            return .result(dialog: IntentDialog(stringLiteral: "\(failed). \(sentence)"))
+        }
         let following = String(localized: "Following \(train.displayName).")
         return .result(dialog: IntentDialog(stringLiteral: "\(following) \(sentence)"))
     }

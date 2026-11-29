@@ -213,14 +213,17 @@ final class TrainMonitor {
     /// one, so a train that has just arrived gives way to the one after it.
     func nextSavedTrain() async -> TrainSnapshot? {
         let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
-        let candidates = favorites.map { favorite in
+        let candidates = favorites.compactMap { favorite -> TrainSnapshot? in
             var snapshot = TrainSnapshot(favorite: favorite)
             if let journey = journeys.cached(favorite.key) {
                 snapshot.apply(journey)
+                return snapshot.isOver ? nil : snapshot
             }
-            return snapshot
+            // Nothing cached (Siri often launches the app just for this): only the timetable to go
+            // by, so the generous window, and the fresh load below decides.
+            let current = TrainSnapshot.isCurrentRun(departureDate: snapshot.departureDate, scheduledArrival: snapshot.scheduledArrival)
+            return current ? snapshot : nil
         }
-        .filter { !$0.isOver }
         .sorted(by: TrainSnapshot.listedBefore)
         // A few at most: each one is a network round while Siri waits.
         for var candidate in candidates.prefix(3) {

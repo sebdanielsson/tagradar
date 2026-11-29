@@ -47,6 +47,23 @@ struct TrainSpeechTests {
         #expect(!TrainSpeech.relative(now.addingTimeInterval(-3 * 60), now: now).contains("ago"))
     }
 
+    @Test("A day or more ahead names the calendar day, not 24-hour periods")
+    func calendarDays() throws {
+        let lateEvening = try #require(ISO8601DateFormatter().date(from: "2026-11-29T23:30:00+01:00"))
+        let dayAfterTomorrow = try #require(ISO8601DateFormatter().date(from: "2026-12-01T06:00:00+01:00"))
+        let tomorrowMorning = try #require(ISO8601DateFormatter().date(from: "2026-11-30T08:00:00+01:00"))
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        // 30.5 hours, two midnights away.
+        #expect(TrainSpeech.relative(dayAfterTomorrow, now: lateEvening) == formatter.localizedString(from: DateComponents(day: 2)))
+        // Under a day: the plain elapsed time.
+        #expect(TrainSpeech.relative(tomorrowMorning, now: lateEvening) == formatter.localizedString(
+            for: tomorrowMorning,
+            relativeTo: lateEvening
+        ))
+    }
+
     @Test("Under way it speaks of the arrival; arrived and canceled say just that")
     func otherStates() {
         var aboard = train(status: .enRoute)
