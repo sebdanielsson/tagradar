@@ -101,8 +101,8 @@ struct TrainSnapshot: Hashable, Sendable, Identifiable {
 
     /// What saved runs are listed by: the timetable time at the boarding stop. Not `departureDate`
     /// alone, which `TrainKey` normalises to midnight, so runs saved for the same day would tie and
-    /// fall back to storage order. The app's saved list and the widgets both sort by this, so they
-    /// agree on which train is next.
+    /// fall back to storage order. The app's saved list and the widgets both sort by this, with the
+    /// id breaking ties, so they put saved runs in the same order.
     var listingDeparture: Date {
         scheduledDeparture ?? departureDate
     }

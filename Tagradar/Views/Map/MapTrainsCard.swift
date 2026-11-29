@@ -74,11 +74,12 @@ struct MapTrainsCard: View {
 
     /// Sorted by the time each row shows, not by the `@Query`'s `departureDate` — `TrainKey`
     /// normalises that to midnight, so runs saved for the same day tie and fall back to storage
-    /// order, which here would also decide which four make the cut.
+    /// order, which here would also decide which four make the cut. The id breaks the ties that are
+    /// left, the same way as the widgets (`WidgetEnvironment.savedTrains`).
     private var upcomingFavorites: [FavoriteTrain] {
         favorites.filter { end(of: $0) > .now }
             .map { ($0, departure(of: $0)) }
-            .sorted { $0.1 < $1.1 }
+            .sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }
             .map(\.0)
     }
 
@@ -88,7 +89,7 @@ struct MapTrainsCard: View {
     private var pastFavorites: [FavoriteTrain] {
         favorites.filter { end(of: $0) <= .now }
             .map { ($0, departure(of: $0)) }
-            .sorted { $0.1 > $1.1 }
+            .sorted { ($0.1, $0.0.id) > ($1.1, $1.0.id) }
             .map(\.0)
     }
 

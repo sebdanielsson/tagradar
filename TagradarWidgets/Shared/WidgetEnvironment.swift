@@ -21,7 +21,9 @@ enum WidgetEnvironment {
         let context = ModelContext(container)
         let descriptor = FetchDescriptor<FavoriteTrain>(sortBy: [SortDescriptor(\.departureDate)])
         let snapshots = (try? context.fetch(descriptor))?.map(TrainSnapshot.init(favorite:)) ?? []
-        return snapshots.sorted { $0.listingDeparture < $1.listingDeparture }
+        // The id breaks ties (runs with no time cached yet, or leaving together): `sorted` is not
+        // stable, and the widget's "next train" must not swap between reloads.
+        return snapshots.sorted { ($0.listingDeparture, $0.id) < ($1.listingDeparture, $1.id) }
     }
 
     @MainActor static func favoriteStations() -> [FavoriteStationSummary] {
