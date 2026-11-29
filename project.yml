@@ -53,6 +53,9 @@ targets:
     dependencies:
       - package: TrafikverketKit
       - target: TagradarWidgets
+      # Explicit, as for the widget extension, so the App Intents metadata processor always runs for
+      # the Siri shortcuts (Tagradar/Intents).
+      - sdk: AppIntents.framework
     # The app's entitlements are kept by hand rather than generated, because there are two:
     # Tagradar.entitlements (App Group, Keychain group, aps-environment for Live Activity pushes;
     # exporting for the App Store switches aps-environment to production) and
