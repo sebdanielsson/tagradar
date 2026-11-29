@@ -68,4 +68,56 @@ struct LiveActivitySchedulingTests {
         // A saved train with no journey loaded yet has no status, only its timetable time.
         #expect(plan([train("5", departsIn: 120, status: nil)]).count == 1)
     }
+
+    // MARK: Keeping a pending start
+
+    private func entry(startsIn minutes: Double, origin: String? = "U", track: String? = "3") -> LiveActivityController.ScheduledStart {
+        LiveActivityController.ScheduledStart(activityID: "a", start: now.addingTimeInterval(minutes * 60), origin: origin, track: track)
+    }
+
+    private func boarding(departsIn minutes: Double) -> TrainSnapshot {
+        var snapshot = train("1", departsIn: minutes)
+        snapshot.originSignature = "U"
+        snapshot.originTrack = "3"
+        return snapshot
+    }
+
+    private func keeps(
+        _ entry: LiveActivityController.ScheduledStart, _ train: TrainSnapshot, eligible: Bool = true, wanted: Double?
+    ) -> Bool {
+        LiveActivityController.keeps(
+            entry, train: eligible ? train : nil, wanted: wanted.map { now.addingTimeInterval($0 * 60) }, lead: hour, now: now
+        )
+    }
+
+    @Test("A start that moved less than five minutes stays; five or more is asked for again")
+    func smallShiftsStay() {
+        let train = boarding(departsIn: 124)
+        #expect(keeps(entry(startsIn: 60), train, wanted: 64))
+        #expect(!keeps(entry(startsIn: 60), train, wanted: 66))
+    }
+
+    @Test("A new boarding stop or track replaces the start, whose alert names the old one")
+    func changedStop() {
+        let train = boarding(departsIn: 120)
+        #expect(!keeps(entry(startsIn: 60, origin: "Cst"), train, wanted: 60))
+        #expect(!keeps(entry(startsIn: 60, track: "5"), train, wanted: 60))
+    }
+
+    @Test("Once no new request is possible, the start stays as it is")
+    func tooLateToAskAgain() {
+        // Due within the minute.
+        #expect(keeps(entry(startsIn: 0.5), boarding(departsIn: 90), wanted: nil))
+        // Its new time would be: a shrinking delay, or a longer lead with the train leaving soon.
+        #expect(keeps(entry(startsIn: 10), boarding(departsIn: 40), wanted: nil))
+    }
+
+    @Test("An ineligible train, a lost record, or a slot taken by a nearer train lets the start go")
+    func letsGo() {
+        #expect(!keeps(entry(startsIn: 60), boarding(departsIn: 120), eligible: false, wanted: 60))
+        let lost = LiveActivityController.ScheduledStart(activityID: "a", start: .distantPast, origin: "U", track: "3")
+        #expect(!keeps(lost, boarding(departsIn: 120), wanted: 60))
+        // Still well ahead but out of the plan: two nearer trains have the slots.
+        #expect(!keeps(entry(startsIn: 300), boarding(departsIn: 360), wanted: nil))
+    }
 }

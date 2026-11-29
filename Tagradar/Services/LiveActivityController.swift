@@ -22,10 +22,6 @@ final class LiveActivityController {
     /// Observed, so the train view's "starts at" row follows changes made after it appeared.
     private(set) var scheduledStarts: [String: Date] = [:]
 
-    var scheduledIDs: Set<String> {
-        Set(scheduledStarts.keys)
-    }
-
     /// Set by `AppDependencies`: reads the saved train's stops and the alert settings.
     @ObservationIgnored var pushPreferences: (String) async -> PushPreferences = { _ in PushPreferences(segment: nil, alerts: false) }
 
@@ -92,6 +88,15 @@ final class LiveActivityController {
 
     /// Picks up activities that survived an app relaunch.
     func restore() {
+        // Forget the activities that ended or were dismissed while the app was suspended; without a
+        // push server nothing observed them end.
+        let running = Set(Activity<TrainActivityAttributes>.activities.filter(\.isRunning).map(\.id))
+        for (trainID, activityID) in activityIDs where !running.contains(activityID) {
+            activityIDs[trainID] = nil
+            tokens[trainID] = nil
+            followedIDs.remove(trainID)
+            observers.removeValue(forKey: activityID)?.cancel()
+        }
         reconcile()
         registrar.forgetAllExcept(Set(activityIDs.values))
     }
@@ -192,6 +197,9 @@ final class LiveActivityController {
     func syncScheduled(
         _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], now: Date = .now
     ) async {
+        // With Live Activities turned off for the app, nothing scheduled would show: drop it all, so
+        // the reminders it withdrew come back.
+        let lead = isAvailable ? lead : nil
         let current = Set(saved.map(\.id)).union(followedIDs)
         startedRuns.formIntersection(current)
         autoStartedRuns.formIntersection(current)
@@ -200,15 +208,8 @@ final class LiveActivityController {
         let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (trainID, entry) in scheduled {
             let train = byID[trainID]
-            let stillWanted = lead != nil && !excluded.contains(trainID) && (train?.status == .scheduled || train?.status == nil)
-                && train != nil
-            // Due within the minute: the plan only offers starts further ahead than that, but a
-            // start this close is left to happen. (Not one whose start is unknown, which is replaced.)
-            if stillWanted, entry.start != .distantPast, entry.start <= now.addingTimeInterval(60) {
-                continue
-            }
-            if let start = wanted[trainID], let train, abs(start.timeIntervalSince(entry.start)) < 5 * 60,
-               entry.origin == train.originSignature, entry.track == train.originTrack {
+            let eligible = lead != nil && !excluded.contains(trainID) && train.map { $0.status == .scheduled || $0.status == nil } == true
+            if Self.keeps(entry, train: eligible ? train : nil, wanted: wanted[trainID], lead: lead, now: now) {
                 continue
             }
             await cancelScheduled(trainID)
@@ -221,6 +222,27 @@ final class LiveActivityController {
             else { continue }
             schedule(snapshot, names: names, at: start)
         }
+    }
+
+    /// Whether a pending start stays as it is. `train` is nil when the train no longer qualifies
+    /// (unsaved, under way, followed, muted, or the setting off), and then it goes; so does a start
+    /// that is unknown (a lost record), or that has moved by five minutes or more or names another
+    /// stop or track than its alert does. It stays, whatever moved, once a new request is no longer
+    /// possible: its start is due within the minute, or the new one would be.
+    nonisolated static func keeps(_ entry: ScheduledStart, train: TrainSnapshot?, wanted: Date?, lead: TimeInterval?, now: Date) -> Bool {
+        guard let train, entry.start != .distantPast else { return false }
+        let soon = now.addingTimeInterval(60)
+        if entry.start <= soon {
+            return true
+        }
+        guard let wanted else {
+            // Not in the plan although eligible: either a nearer train took its slot (let it go),
+            // or its new start is too close to ask for (keep this one, a little off, over none).
+            guard let lead, let departure = train.bestDeparture else { return false }
+            return departure.addingTimeInterval(-lead) <= soon
+        }
+        return abs(wanted.timeIntervalSince(entry.start)) < 5 * 60
+            && entry.origin == train.originSignature && entry.track == train.originTrack
     }
 
     /// When each of the next `limit` saved trains should start its activity: `lead` before it leaves.
@@ -460,8 +482,10 @@ final class LiveActivityController {
         }
     }
 
+    /// Ends a scheduled activity that has not started. One that has is left running: it is the
+    /// user's now, and `reconcile` follows it.
     private nonisolated static func endPending(_ activityID: String) async {
-        guard let activity = activity(activityID) else { return }
+        guard let activity = activity(activityID), activity.activityState == .pending else { return }
         await activity.end(nil, dismissalPolicy: .immediate)
     }
 

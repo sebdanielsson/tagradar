@@ -167,7 +167,9 @@ final class TrainMonitor {
                 reminder(for: snapshot, names: names)
             }
         }
-        await scheduleLiveActivities(saved, names: names)
+        // From the store as it is now, not as it was before the network rounds above: a train saved
+        // or unsaved meanwhile is scheduled or dropped like any other.
+        await rescheduleLiveActivities(refreshed: saved)
         alerts.prune(keeping: Set(byID.keys))
         try? context.save()
         WidgetCenter.shared.reloadAllTimelines()
@@ -202,9 +204,13 @@ final class TrainMonitor {
 
     /// Brings the scheduled Live Activities in line with the saved trains and the setting, from what
     /// is stored and cached, without a network round: after saving or unsaving, or a new setting.
-    func rescheduleLiveActivities() async {
+    func rescheduleLiveActivities(refreshed: [TrainSnapshot] = []) async {
         let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
+        let fresh = Dictionary(refreshed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let saved = favorites.map { favorite in
+            if let snapshot = fresh[favorite.id] {
+                return snapshot
+            }
             var snapshot = TrainSnapshot(favorite: favorite)
             if let journey = journeys.cached(favorite.key) {
                 snapshot.apply(journey)
