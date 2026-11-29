@@ -233,7 +233,7 @@ struct TrainDetailView: View {
         // Restarted when the journey arrives (or is saved), so the first estimate does not wait for
         // the next minute, and never run on another train's journey (the iPad inspector reuses
         // this view when the selection changes).
-        .task(id: "\(effectiveKey?.id ?? "")|\(journey?.key.id ?? "")|\(favorite != nil)") {
+        .task(id: "\(effectiveKey?.id ?? "")|\(journey?.key.id ?? "")|\(favorite != nil)|\(favorite?.boardingSignature ?? "")") {
             spare = nil
             while !Task.isCancelled {
                 await estimateDrive()
@@ -325,11 +325,15 @@ struct TrainDetailView: View {
         }
         // Stale, or for another station: gone until there is a new one.
         spare = nil
-        guard let here = await locationFix() else { return }
+        // The waits below may outlive this task (Maps does not stop when cancelled): a result that
+        // comes back after the train or its stop changed is dropped, not shown under the new one.
+        guard let here = await locationFix(), !Task.isCancelled else { return }
         let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
-        spare = await TravelTime.timeToSpare(
+        let estimate = await TravelTime.timeToSpare(
             from: here, to: destination, signature: snapshot.originSignature, departure: departure
         )
+        guard !Task.isCancelled else { return }
+        spare = estimate
     }
 
     /// The current location, or nil after ten seconds: CoreLocation can stay silent indoors.

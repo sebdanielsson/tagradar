@@ -30,7 +30,10 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         // Only the small size shows the drive (in CarPlay and StandBy): the others skip the location
         // fix and the Maps request.
         let entry = await entry(for: configuration, refreshJourney: true, estimateDrive: context.family == .systemSmall)
-        return Timeline(entries: Self.entries(from: entry), policy: .after(Self.nextRefresh(for: entry)))
+        // A drive estimate is shown for a quarter of an hour: ask for the next reload by then, so the
+        // line is renewed rather than gone until a reload that may be much later.
+        let reload = min(Self.nextRefresh(for: entry), entry.spare?.expires ?? .distantFuture)
+        return Timeline(entries: Self.entries(from: entry), policy: .after(reload))
     }
 
     /// The entry now and, when the glance has a countdown running, again the moment it runs out, so
