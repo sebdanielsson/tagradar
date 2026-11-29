@@ -128,7 +128,8 @@ final class TrainMonitor {
         }
         guard !snapshots.isEmpty else {
             alerts.prune(keeping: [])
-            await scheduleLiveActivities([], names: names)
+            // From the store as it is now: a train may have been saved while this pass waited.
+            await rescheduleLiveActivities()
             WidgetCenter.shared.reloadAllTimelines()
             lastRefresh = .now
             return

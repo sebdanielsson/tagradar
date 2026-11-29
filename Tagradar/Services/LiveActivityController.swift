@@ -162,6 +162,8 @@ final class LiveActivityController {
     }
 
     func follow(_ snapshot: TrainSnapshot, names: StationNames) throws {
+        // A scheduled start that began since the last refresh is adopted here, not started twice.
+        reconcile()
         let content = Self.content(for: snapshot, names: names)
         if followedIDs.contains(snapshot.id) {
             Task { await Self.update(id: snapshot.id, content: content) }
@@ -196,6 +198,22 @@ final class LiveActivityController {
     /// left alone, because rescheduling means ending it and asking again.
     func syncScheduled(
         _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], now: Date = .now
+    ) async {
+        // One at a time, in the order asked: a call that waited on a cancel would otherwise act on
+        // its old plan after a newer one (a setting just turned off, a train just muted).
+        let previous = syncInProgress
+        let sync = Task {
+            await previous?.value
+            await self.performSync(saved, names: names, lead: lead, muted: muted, now: now)
+        }
+        syncInProgress = sync
+        await sync.value
+    }
+
+    @ObservationIgnored private var syncInProgress: Task<Void, Never>?
+
+    private func performSync(
+        _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String>, now: Date
     ) async {
         // With Live Activities turned off for the app, nothing scheduled would show: drop it all, so
         // the reminders it withdrew come back.
