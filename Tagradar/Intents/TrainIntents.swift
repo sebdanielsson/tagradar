@@ -41,6 +41,10 @@ struct FollowNextTrainIntent: LiveActivityIntent {
         guard train.status == .scheduled || train.status == .enRoute || train.status == nil else {
             return .result(dialog: IntentDialog(stringLiteral: sentence))
         }
+        guard !LiveActivityController.isTooEarlyToFollow(train) else {
+            let early = String(localized: "It is too early to follow it: a Live Activity lasts at most eight hours.")
+            return .result(dialog: IntentDialog(stringLiteral: "\(sentence) \(early)"))
+        }
         guard activities.isAvailable else {
             let off = String(localized: "Live Activities are turned off for Tågradar.")
             return .result(dialog: IntentDialog(stringLiteral: "\(off) \(sentence)"))

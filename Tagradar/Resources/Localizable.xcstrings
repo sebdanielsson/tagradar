@@ -84,6 +84,16 @@
         }
       }
     },
+    "%@ was due to leave %@ at %@. There is no live information right now.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ skulle gå från %@ kl. %@. Det finns ingen aktuell information just nu."
+          }
+        }
+      }
+    },
     "%@ – %@": {
       "shouldTranslate": false
     },
@@ -868,6 +878,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Informationsägare"
+          }
+        }
+      }
+    },
+    "It is too early to follow it: a Live Activity lasts at most eight hours.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det är för tidigt att följa det: en Live Activity varar högst åtta timmar."
           }
         }
       }

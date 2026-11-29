@@ -75,6 +75,17 @@ struct TrainSpeechTests {
         #expect(TrainSpeech.sentence(for: train(status: nil), names: .empty, now: now) == "SJ Snabbtåg 837 has no departure time yet.")
     }
 
+    @Test("With nothing live loaded, a timetabled departure already past is not spoken of as now")
+    func noLiveData() {
+        var unloaded = train(status: nil)
+        unloaded.scheduledDeparture = now.addingTimeInterval(-60 * 60)
+        let clock = Format.clock(now.addingTimeInterval(-60 * 60))
+        #expect(TrainSpeech.sentence(for: unloaded, names: .empty, now: now)
+            == "SJ Snabbtåg 837 was due to leave U at \(clock). There is no live information right now.")
+        unloaded.scheduledDeparture = now.addingTimeInterval(20 * 60)
+        #expect(TrainSpeech.sentence(for: unloaded, names: .empty, now: now).hasPrefix("SJ Snabbtåg 837 leaves U in 20 minutes"))
+    }
+
     @Test("Siri asks about trains not over by their journey, or with none cached, within the current-run window")
     func candidates() {
         func saved(_ ident: String, departsIn minutes: Double, status: TrainJourney.Status? = nil) -> TrainSnapshot {

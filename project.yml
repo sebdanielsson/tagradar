@@ -218,6 +218,8 @@ schemes:
     test:
       config: Debug
       gatherCoverageData: true
+      # Tests compare against English text, so they must not follow the simulator's language.
+      language: en
       targets:
         - TagradarTests
         - package: TrafikverketKit/TrafikverketKitTests

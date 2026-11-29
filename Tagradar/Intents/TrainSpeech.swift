@@ -26,6 +26,12 @@ enum TrainSpeech {
                 return String(localized: "\(name) has no departure time yet.")
             }
             let station = names.name(train.originSignature)
+            // Nothing live loaded (a cold launch on a weak connection): the timetable is all there
+            // is, so a departure already past is not "now".
+            if train.status == nil, departure < now {
+                let clock = Format.clock(departure)
+                return String(localized: "\(name) was due to leave \(station) at \(clock). There is no live information right now.")
+            }
             var parts = [String(localized: "\(name) leaves \(station) \(relative(departure, now: now)), at \(Format.clock(departure))")]
             parts += lateness(planned: train.scheduledDeparture, expected: train.expectedDeparture).map { [$0] } ?? []
             if let track = train.originTrack {
