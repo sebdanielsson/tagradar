@@ -240,16 +240,8 @@ final class TrainMonitor {
         let remaining = ContinuousClock.now.duration(to: deadline)
         guard remaining > .zero else { return nil }
         let journeys = journeys
-        return await withTaskGroup(of: TrainJourney?.self) { group in
-            group.addTask { try? await journeys.load(key, force: true) }
-            group.addTask {
-                try? await Task.sleep(for: remaining)
-                return nil
-            }
-            let first = await group.next().flatMap(\.self)
-            group.cancelAll()
-            return first
-        }
+        // Past the deadline the load carries on and still fills the cache for next time.
+        return await withTimeout(remaining) { try? await journeys.load(key, force: true) }
     }
 
     /// The saved trains worth asking about, in listing order: those not over by their cached journey,

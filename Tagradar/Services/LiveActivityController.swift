@@ -425,6 +425,7 @@ final class LiveActivityController {
         case let .token(token):
             tokens[trainID] = token
             await registerForPushes(trainID)
+            awaitingToken.remove(trainID)
         case .ended:
             await stopped(trainID)
         }
@@ -435,18 +436,17 @@ final class LiveActivityController {
         await registerForPushes(trainID)
     }
 
-    /// Waits up to `limit` for the train's push token and registers it with the push server: an
-    /// activity started while the app runs in the background only for Siri would otherwise risk
-    /// iOS suspending the app before the token arrives, leaving the activity without updates.
+    /// Waits up to `limit` until the train's first push token has been registered with the push
+    /// server: an activity started while the app runs in the background only for Siri would
+    /// otherwise risk iOS suspending the app before then, leaving the activity without updates.
+    /// The token handler does the registering; this only keeps the app busy until it has.
     func awaitPushRegistration(_ trainID: String, limit: Duration = .seconds(5)) async {
-        // Only for an activity this process just requested with push: any other either has its
-        // token registered already or will never get one.
-        guard registrar.isEnabled, awaitingToken.remove(trainID) != nil else { return }
+        // Only for an activity this process requested with push and whose first token has not been
+        // registered yet: any other has been already or will never get one.
         let deadline = ContinuousClock.now.advanced(by: limit)
-        while tokens[trainID] == nil, activityIDs[trainID] != nil, ContinuousClock.now < deadline {
+        while awaitingToken.contains(trainID), activityIDs[trainID] != nil, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(200))
         }
-        await registerForPushes(trainID)
     }
 
     private func registerForPushes(_ trainID: String) async {
