@@ -234,7 +234,9 @@ final class TrainMonitor {
                 return candidate
             }
         }
-        return nil
+        // All three were over (runs that ended within the window on a cold launch): the next one
+        // still ahead by what is known, rather than no train at all.
+        return candidates.dropFirst(3).first { !$0.isOver }
     }
 
     // MARK: Starting before departure
