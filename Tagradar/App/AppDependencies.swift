@@ -50,10 +50,11 @@ final class AppDependencies {
             trains: trains, journeys: journeys, stations: stations, activities: activities, alerts: alerts,
             settings: settings, modelContainer: modelContainer
         )
+        let alertCenter = alerts
+        activities.isMuted = { id in alertCenter.mutedIDs.contains(id) }
         // The push server sends a followed train's alerts only when the app would have: the train is
         // saved, alerts are on and allowed, and the user has not muted it.
         let container = modelContainer
-        let alertCenter = alerts
         activities.pushPreferences = { id in
             let favorite = try? container.mainContext.fetch(FetchDescriptor<FavoriteTrain>(predicate: #Predicate { $0.id == id })).first
             let authorized = await alertCenter.loadedAuthorization()

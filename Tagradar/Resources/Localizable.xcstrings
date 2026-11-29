@@ -30,6 +30,16 @@
     "%@ → %@": {
       "shouldTranslate": false
     },
+    "%lld min": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
     "%lld more": {
       "localizations": {
         "sv": {
@@ -76,6 +86,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1. Skapa ett konto på data.trafikverket.se\n2. Skapa en API-nyckel under \"Mina sidor\"\n3. Klistra in den nedan"
+          }
+        }
+      }
+    },
+    "A saved train's Live Activity can start by itself before the train leaves, with an alert in place of the 30-minute reminder, so it is already on the Lock Screen and the CarPlay Dashboard on the way to the station. It is set up while Tågradar is open, and iOS starts it on time even if the app is closed by then.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity för ett sparat tåg kan starta av sig själv innan tåget går, med en avisering i stället för påminnelsen 30 minuter innan, så att den redan syns på låsskärmen och i CarPlay på väg till stationen. Den ställs in medan Tågradar är öppen, och iOS startar den i tid även om appen har stängts."
           }
         }
       }
@@ -748,6 +768,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live Activities"
+          }
+        }
+      }
+    },
+    "Live Activity starts at %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity startar kl. %@"
+          }
+        }
+      }
+    },
+    "Live Activity starts tomorrow at %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity startar i morgon kl. %@"
           }
         }
       }
@@ -1556,6 +1596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standard"
+          }
+        }
+      }
+    },
+    "Start before departure": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starta före avgång"
           }
         }
       }

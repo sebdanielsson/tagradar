@@ -18,6 +18,13 @@ final class LiveActivityController {
     }
 
     private(set) var followedIDs: Set<String> = []
+    /// Saved trains whose Live Activity is scheduled to start by itself before they leave, and when.
+    /// Observed, so the train view's "starts at" row follows changes made after it appeared.
+    private(set) var scheduledStarts: [String: Date] = [:]
+
+    /// Set by `AppDependencies`: whether the user has muted a train, read at the moment a start is
+    /// requested, since a mute from a notification can land while a sync is under way.
+    @ObservationIgnored var isMuted: (String) -> Bool = { _ in false }
     /// Set by `AppDependencies`: reads the saved train's stops and the alert settings.
     @ObservationIgnored var pushPreferences: (String) async -> PushPreferences = { _ in PushPreferences(segment: nil, alerts: false) }
 
@@ -27,11 +34,57 @@ final class LiveActivityController {
     @ObservationIgnored private var activityIDs: [String: String] = [:]
     @ObservationIgnored private var tokens: [String: Data] = [:]
     @ObservationIgnored private var observers: [String: Task<Void, Never>] = [:]
+    /// Each scheduled train's pending activity and the start it was asked for, kept across launches:
+    /// a pending activity does not say when it will start.
+    @ObservationIgnored private var scheduled: [String: ScheduledStart] {
+        didSet {
+            scheduledStarts = scheduled.mapValues(\.start)
+            if let data = try? JSONEncoder().encode(scheduled) {
+                SharedStorage.defaults.set(data, forKey: Self.scheduledKey)
+            }
+        }
+    }
+
+    /// Runs whose activity has started once, by itself or with Follow. They are not scheduled
+    /// again: an activity the user dismissed would only come back.
+    @ObservationIgnored private var startedRuns: Set<String> {
+        didSet { SharedStorage.defaults.set(startedRuns.sorted(), forKey: Self.startedKey) }
+    }
+
+    /// Runs whose scheduled activity has started, with its alert: their 30-minute reminder stays
+    /// withdrawn, which `startedRuns` alone cannot say (Follow puts runs there too).
+    @ObservationIgnored private var autoStartedRuns: Set<String> {
+        didSet { SharedStorage.defaults.set(autoStartedRuns.sorted(), forKey: Self.autoStartedKey) }
+    }
+
+    @ObservationIgnored private var pendingObservers: [String: Task<Void, Never>] = [:]
+    /// Scheduled activities this controller is ending right now. `reconcile` leaves them alone:
+    /// still pending but no longer recorded, they would otherwise look like a lost record.
+    @ObservationIgnored private var endingIDs: Set<String> = []
+    private static let scheduledKey = "liveActivity.scheduled"
+    private static let startedKey = "liveActivity.startedRuns"
+    private static let autoStartedKey = "liveActivity.autoStartedRuns"
+
+    struct ScheduledStart: Codable, Equatable {
+        var activityID: String
+        var start: Date
+        /// The boarding stop and track the alert names, fixed when scheduled: a change to either
+        /// means asking again, however little the time moves.
+        var origin: String?
+        var track: String?
+    }
+
     /// How long a state stays fresh before the system dims it, when there is no cadence to go by.
     private static let staleAfter: TimeInterval = 20 * 60
 
     init(registrar: ActivityPushRegistrar = ActivityPushRegistrar()) {
         self.registrar = registrar
+        let defaults = SharedStorage.defaults
+        scheduled = defaults.data(forKey: Self.scheduledKey)
+            .flatMap { try? JSONDecoder().decode([String: ScheduledStart].self, from: $0) } ?? [:]
+        startedRuns = Set(defaults.stringArray(forKey: Self.startedKey) ?? [])
+        autoStartedRuns = Set(defaults.stringArray(forKey: Self.autoStartedKey) ?? [])
+        scheduledStarts = scheduled.mapValues(\.start)
         restore()
     }
 
@@ -41,14 +94,76 @@ final class LiveActivityController {
 
     /// Picks up activities that survived an app relaunch.
     func restore() {
-        let running = Activity<TrainActivityAttributes>.activities.filter(\.isRunning)
-            .map { (trainID: $0.attributes.trainID, activityID: $0.id) }
-        followedIDs = Set(running.map(\.trainID))
-        registrar.forgetAllExcept(Set(running.map(\.activityID)))
-        for activity in running {
-            activityIDs[activity.trainID] = activity.activityID
-            observe(activityID: activity.activityID, trainID: activity.trainID)
+        // Forget the activities that ended or were dismissed while the app was suspended; without a
+        // push server nothing observed them end.
+        let running = Set(Activity<TrainActivityAttributes>.activities.filter(\.isRunning).map(\.id))
+        for (trainID, activityID) in activityIDs where !running.contains(activityID) {
+            activityIDs[trainID] = nil
+            tokens[trainID] = nil
+            followedIDs.remove(trainID)
+            observers.removeValue(forKey: activityID)?.cancel()
+            // The observer would have told the server through `stopped`; it is gone, so tell it here.
+            Task { await self.registrar.unregister(activityID: activityID) }
         }
+        reconcile()
+        registrar.forgetAllExcept(Set(activityIDs.values))
+    }
+
+    /// Catches up with activities that changed while the app was not looking: a scheduled one that
+    /// has started is followed like any other — updated, and registered with the push server — and
+    /// one that is no longer pending is no longer scheduled.
+    func reconcile() {
+        let all = Activity<TrainActivityAttributes>.activities
+        for activity in all where activity.isRunning && activityIDs[activity.attributes.trainID] == nil {
+            let trainID = activity.attributes.trainID
+            followedIDs.insert(trainID)
+            activityIDs[trainID] = activity.id
+            observe(activityID: activity.id, trainID: trainID)
+        }
+        let pending = all.filter { $0.activityState == .pending }
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (trainID, entry) in scheduled where !endingIDs.contains(entry.activityID) {
+            let activity = byID[entry.activityID]
+            if activity?.activityState == .pending {
+                continue
+            }
+            // Not listed at all while its start is still ahead: kept, in case ActivityKit does not
+            // list pending activities, rather than taken for started.
+            if activity == nil, entry.start > .now {
+                continue
+            }
+            // Started, or ended by someone other than this controller, which forgets its own first.
+            scheduled[trainID] = nil
+            pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
+            // A lost record has no real start to go by: it counts as started only if it is running.
+            let started = activity?.isRunning == true || (entry.start != .distantPast && entry.start <= .now)
+            if started {
+                startedRuns.insert(trainID)
+                autoStartedRuns.insert(trainID)
+            } else if entry.start != .distantPast {
+                // Ended before its start by the system or the user: not brought back for this run.
+                startedRuns.insert(trainID)
+            }
+        }
+        for activity in pending
+            where scheduled[activity.attributes.trainID]?.activityID != activity.id && !endingIDs.contains(activity.id) {
+            // Pending but unknown here (its record was lost): the next `syncScheduled` replaces it.
+            scheduled[activity.attributes.trainID] = ScheduledStart(activityID: activity.id, start: .distantPast)
+        }
+        for entry in scheduled.values where pendingObservers[entry.activityID] == nil {
+            watchPending(entry.activityID)
+        }
+    }
+
+    /// When the train's scheduled activity starts by itself, if it is scheduled.
+    func scheduledStart(for id: String) -> Date? {
+        scheduledStarts[id].flatMap { $0 == .distantPast ? nil : $0 }
+    }
+
+    /// Whether the train's Live Activity alert takes the place of its 30-minute reminder: it is
+    /// scheduled, or its scheduled activity has started.
+    func replacesReminder(_ id: String) -> Bool {
+        scheduled[id] != nil || autoStartedRuns.contains(id)
     }
 
     func isFollowing(_ id: String) -> Bool {
@@ -61,10 +176,21 @@ final class LiveActivityController {
     }
 
     func follow(_ snapshot: TrainSnapshot, names: StationNames) throws {
+        // A scheduled start that began since the last refresh is adopted here, not started twice.
+        reconcile()
         let content = Self.content(for: snapshot, names: names)
         if followedIDs.contains(snapshot.id) {
             Task { await Self.update(id: snapshot.id, content: content) }
             return
+        }
+        // Following now replaces a scheduled start, which would otherwise add a second activity.
+        if let pending = scheduled.removeValue(forKey: snapshot.id) {
+            pendingObservers.removeValue(forKey: pending.activityID)?.cancel()
+            endingIDs.insert(pending.activityID)
+            Task {
+                await Self.endPending(pending.activityID)
+                self.endingIDs.remove(pending.activityID)
+            }
         }
         let attributes = TrainActivityAttributes(snapshot: snapshot, names: names)
         let activity: Activity<TrainActivityAttributes>
@@ -76,9 +202,154 @@ final class LiveActivityController {
             activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
         }
         followedIDs.insert(snapshot.id)
+        startedRuns.insert(snapshot.id)
         activityIDs[snapshot.id] = activity.id
         observe(activityID: activity.id, trainID: snapshot.id)
         logger.info("Following train \(snapshot.id, privacy: .public)")
+    }
+
+    // MARK: Starting before departure
+
+    /// Keeps a Live Activity scheduled to start `lead` before each of the next saved trains leaves,
+    /// and none for the rest; nil `lead` cancels them all. New starts need the foreground, where
+    /// ActivityKit takes requests: from the background pass `canRequest: false`, and only the starts
+    /// whose train no longer qualifies are ended. Which pending starts stay is `keeps`.
+    func syncScheduled(
+        _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], canRequest: Bool = true,
+        now: Date = .now
+    ) async {
+        // One at a time, in the order asked: a call that waited on a cancel would otherwise act on
+        // its old plan after a newer one (a setting just turned off, a train just muted).
+        let previous = syncInProgress
+        let sync = Task {
+            await previous?.value
+            if canRequest {
+                await self.performSync(saved, names: names, lead: lead, muted: muted, now: now)
+            } else {
+                await self.dropInapplicable(saved, lead: lead, muted: muted)
+            }
+        }
+        syncInProgress = sync
+        await sync.value
+    }
+
+    @ObservationIgnored private var syncInProgress: Task<Void, Never>?
+
+    /// The background's share of a sync, where nothing new can be requested: ends the scheduled
+    /// starts whose train no longer qualifies at all, and leaves the rest, even ones that moved,
+    /// since a replacement could not be asked for.
+    private func dropInapplicable(_ saved: [TrainSnapshot], lead: TimeInterval?, muted: Set<String>) async {
+        reconcile()
+        let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for trainID in scheduled.keys {
+            let qualifies = lead != nil && !muted.contains(trainID) && !isMuted(trainID)
+                && byID[trainID].map(Self.awaitsDeparture) == true
+            if !qualifies {
+                await cancelScheduled(trainID)
+            }
+        }
+    }
+
+    private func performSync(
+        _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String>, now: Date
+    ) async {
+        // A scheduled start that began since the last look counts as started, not as one to drop.
+        reconcile()
+        // With Live Activities turned off for the app, nothing scheduled would show: drop it all, so
+        // the reminders it withdrew come back.
+        let lead = isAvailable ? lead : nil
+        let current = Set(saved.map(\.id)).union(followedIDs)
+        startedRuns.formIntersection(current)
+        autoStartedRuns.formIntersection(current)
+        let excluded = followedIDs.union(startedRuns).union(muted)
+        let wanted = Self.schedulePlan(saved, lead: lead, excluding: excluded, now: now)
+        let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (trainID, entry) in scheduled {
+            let train = byID[trainID]
+            let eligible = lead != nil && !excluded.contains(trainID) && train.map(Self.awaitsDeparture) == true
+            if Self.keeps(entry, train: eligible ? train : nil, wanted: wanted[trainID], lead: lead, now: now) {
+                continue
+            }
+            await cancelScheduled(trainID)
+        }
+        guard isAvailable else { return }
+        for snapshot in saved where scheduled[snapshot.id] == nil {
+            // Asked again after the awaits above: Follow may have been tapped in the meantime, and
+            // a start scheduled for a followed train would add a second activity.
+            guard let start = wanted[snapshot.id], !followedIDs.contains(snapshot.id), !startedRuns.contains(snapshot.id),
+                  !isMuted(snapshot.id)
+            else { continue }
+            schedule(snapshot, names: names, at: start)
+        }
+    }
+
+    /// Drops the train's scheduled start, if it has one.
+    func cancelScheduled(_ trainID: String) async {
+        guard let entry = scheduled[trainID] else { return }
+        endingIDs.insert(entry.activityID)
+        let listed = await Self.endPending(entry.activityID)
+        endingIDs.remove(entry.activityID)
+        // Not listed (ActivityKit may not list pending activities), so it could not be ended: its
+        // record stays until its start, keeping the reminder withdrawn and a second start unasked.
+        guard listed || entry.start <= .now else { return }
+        if scheduled[trainID]?.activityID == entry.activityID {
+            scheduled[trainID] = nil
+        }
+        pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
+    }
+
+    private func schedule(_ snapshot: TrainSnapshot, names: StationNames, at start: Date) {
+        guard let departure = snapshot.bestDeparture else { return }
+        let attributes = TrainActivityAttributes(snapshot: snapshot, names: names)
+        // Stale a minute after it appears: the content is as old as this request, possibly a day,
+        // and stays so until an update reaches the started activity.
+        let content = ActivityContent(
+            state: TrainActivityAttributes.ContentState(snapshot: snapshot, names: names), staleDate: start.addingTimeInterval(60)
+        )
+        let text = TrainAlerts.reminderText(for: snapshot, departure: departure, names: names)
+        // Fixed when scheduled: the next foreground refresh reschedules it if the time moves much.
+        // Already localized, so passed as text rather than as catalog keys.
+        let alert = AlertConfiguration(
+            title: LocalizedStringResource(stringLiteral: text.title),
+            body: LocalizedStringResource(stringLiteral: text.body),
+            sound: .default
+        )
+        let activity: Activity<TrainActivityAttributes>
+        do {
+            do {
+                activity = try Activity.request(
+                    attributes: attributes, content: content, pushType: registrar.isEnabled ? .token : nil,
+                    style: .standard, alertConfiguration: alert, start: start
+                )
+            } catch where registrar.isEnabled {
+                logger.error("Push-updated scheduled activity refused, scheduling locally: \(error.localizedDescription, privacy: .public)")
+                activity = try Activity.request(
+                    attributes: attributes, content: content, pushType: nil, style: .standard, alertConfiguration: alert, start: start
+                )
+            }
+        } catch {
+            logger.error("Could not schedule a Live Activity: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        scheduled[snapshot.id] = ScheduledStart(
+            activityID: activity.id, start: start, origin: snapshot.originSignature, track: snapshot.originTrack
+        )
+        watchPending(activity.id)
+        logger.info("Scheduled train \(snapshot.id, privacy: .public) for \(start, privacy: .public)")
+    }
+
+    /// Follows a scheduled activity the moment it starts, while the app happens to be running;
+    /// otherwise `reconcile` catches up on the next refresh. Only one ActivityKit lists as pending:
+    /// for one it does not, the wait would end at once and `reconcile` would start it again, round
+    /// and round until the start time.
+    private func watchPending(_ activityID: String) {
+        guard pendingObservers[activityID] == nil, Self.activity(activityID)?.activityState == .pending else { return }
+        pendingObservers[activityID] = Task {
+            await Self.waitUntilNotPending(activityID)
+            guard !Task.isCancelled else { return }
+            self.pendingObservers[activityID] = nil
+            self.reconcile()
+        }
     }
 
     /// Pushes a refreshed state; ends the activity a while after the train (or the user) has arrived.
@@ -167,38 +438,6 @@ final class LiveActivityController {
         )
     }
 
-    // MARK: Cadence
-
-    /// How long until a train in this state is worth looking at again; nil once it is over. The push
-    /// server polls on the same cadence (server/src/contentState.ts).
-    nonisolated static func refreshInterval(for state: TrainActivityAttributes.ContentState, now: Date = .now) -> TimeInterval? {
-        switch state.status {
-        case .arrived, .canceled:
-            return nil
-        case .enRoute:
-            return 60
-        case .scheduled:
-            let departure = state.expectedDeparture ?? .distantFuture
-            let untilDeparture = departure.timeIntervalSince(now)
-            if untilDeparture < 45 * 60 {
-                return 3 * 60
-            }
-            return min(max(untilDeparture / 4, 10 * 60), 60 * 60)
-        }
-    }
-
-    /// When a finished activity leaves the Lock Screen: five minutes after the trip's arrival, or at
-    /// once when that has passed already; a cancellation stays a while so it is seen. The push
-    /// server ends activities the same way (server/src/tick.ts).
-    nonisolated static func dismissal(for state: TrainActivityAttributes.ContentState, now: Date = .now) -> Date {
-        switch state.status {
-        case .arrived:
-            max(now, (state.expectedArrival ?? now).addingTimeInterval(5 * 60))
-        case .canceled, .scheduled, .enRoute:
-            now.addingTimeInterval(15 * 60)
-        }
-    }
-
     /// Content is marked stale a few refresh intervals after it was produced, so the activity can
     /// show "Updated HH:MM" when updates stop arriving.
     private static func content(for snapshot: TrainSnapshot, names: StationNames) -> Content {
@@ -233,6 +472,25 @@ final class LiveActivityController {
                 }
             }
         }
+    }
+
+    /// Returns once the activity has left the pending state: started, ended, or gone.
+    private nonisolated static func waitUntilNotPending(_ activityID: String) async {
+        guard let activity = activity(activityID), activity.activityState == .pending else { return }
+        for await state in activity.activityStateUpdates where state != .pending {
+            return
+        }
+    }
+
+    /// Ends a scheduled activity that has not started; false when ActivityKit does not list it. One
+    /// that has started is left running: it is the user's now, and `reconcile` follows it.
+    @discardableResult
+    private nonisolated static func endPending(_ activityID: String) async -> Bool {
+        guard let activity = activity(activityID) else { return false }
+        if activity.activityState == .pending {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        return true
     }
 
     @discardableResult

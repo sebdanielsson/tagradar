@@ -15,8 +15,10 @@ struct TagradarApp: App {
             onOpen: { url in Task { @MainActor in dependencies.pendingOpenURL = url } },
             onMute: { id in
                 await dependencies.alerts.mute(id)
-                // The action does not open the app, so tell the server now rather than on the next refresh.
+                // The action does not open the app, so tell the server now rather than on the next refresh,
+                // and drop a scheduled start, whose alert a muted train should not get either.
                 await dependencies.activities.refreshPushRegistration(id)
+                await dependencies.activities.cancelScheduled(id)
             }
         )
         TrainMonitor.register(dependencies.monitor)

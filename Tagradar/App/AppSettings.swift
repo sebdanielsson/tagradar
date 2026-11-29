@@ -42,6 +42,20 @@ final class AppSettings {
         didSet { defaults.set(alertsEnabled, forKey: Keys.alertsEnabled) }
     }
 
+    /// Minutes before a saved train leaves that its Live Activity starts by itself, so it is already
+    /// on the Lock Screen and the CarPlay Dashboard on the way to the station. Zero means never.
+    var liveActivityLeadMinutes: Int {
+        didSet { defaults.set(liveActivityLeadMinutes, forKey: Keys.liveActivityLead) }
+    }
+
+    /// The choices offered for `liveActivityLeadMinutes`, besides off.
+    static let liveActivityLeadChoices = [30, 60, 90]
+
+    /// `liveActivityLeadMinutes` as an interval, nil when off.
+    var liveActivityLead: TimeInterval? {
+        liveActivityLeadMinutes > 0 ? TimeInterval(liveActivityLeadMinutes * 60) : nil
+    }
+
     /// Station signatures the user opened most recently, newest first.
     private(set) var recentStations: [String] {
         didSet { defaults.set(recentStations, forKey: Keys.recentStations) }
@@ -94,6 +108,7 @@ final class AppSettings {
         static let showStations = "settings.showStations"
         static let pollingInterval = "settings.pollingInterval"
         static let alertsEnabled = "settings.alertsEnabled"
+        static let liveActivityLead = "settings.liveActivityLeadMinutes"
         static let recentStations = "settings.recentStations"
         static let recentTrains = "settings.recentTrains"
     }
@@ -111,5 +126,7 @@ final class AppSettings {
         storedRecentTrains = (defaults.data(forKey: Keys.recentTrains))
             .flatMap { try? JSONDecoder().decode([RecentTrain].self, from: $0) } ?? []
         alertsEnabled = defaults.object(forKey: Keys.alertsEnabled) as? Bool ?? false
+        // Off until asked for: it puts an activity and an alert on screen without a tap.
+        liveActivityLeadMinutes = defaults.object(forKey: Keys.liveActivityLead) as? Int ?? 0
     }
 }
