@@ -14,6 +14,8 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
     let product: String?
     let track: String?
     let canceled: Bool
+    /// The departure has been reported: the train is gone, whatever its last estimate said.
+    let departed: Bool
     let delay: TimeInterval?
     /// When the train reaches the widget's destination, if one is set: the estimate when there is
     /// one, otherwise the timetable.
@@ -24,7 +26,9 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         ident = row.advertisedTrainIdent ?? "–"
         planned = row.advertisedTimeAtLocation
         scheduledDeparture = row.scheduledDepartureDateTime
-        expected = row.estimatedTimeAtLocation ?? row.timeAtLocation
+        // The actual time first, as `bestKnownTime` has it: an estimate can outlive the departure.
+        expected = row.timeAtLocation ?? row.estimatedTimeAtLocation
+        departed = row.timeAtLocation != nil
         let targets = (row.toLocation ?? []).sorted { ($0.order ?? 0) < ($1.order ?? 0) }
         destination = targets.map { names.shortName($0.locationName) }.joined(separator: " / ")
         product = row.displayProduct
@@ -34,7 +38,7 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         delay = row.delay
         // None for an arrival that is canceled: the row says "Canceled", not when it would have come.
         self.arrival = arrival
-            .flatMap { $0.isCanceled ? nil : ($0.estimatedTimeAtLocation ?? $0.timeAtLocation ?? $0.advertisedTimeAtLocation) }
+            .flatMap { $0.isCanceled ? nil : ($0.timeAtLocation ?? $0.estimatedTimeAtLocation ?? $0.advertisedTimeAtLocation) }
     }
 
     /// When the train leaves: the estimate when there is one, otherwise the timetable.
@@ -106,20 +110,24 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
             : names.shortName(signature)
         do {
             let service = TrainService(client: client)
-            let start = Date.now.addingTimeInterval(-2 * 60)
+            // Half an hour back, so a delayed train still at the platform stays on the board; the
+            // ones that have left are dropped below.
+            let start = Date.now.addingTimeInterval(-30 * 60)
             let items: [DepartureItem]
             if let destination {
                 items = try await Self.departures(from: signature, to: destination.id, start: start, service: service, names: names)
             } else {
                 // Enough for the small size's countdown to keep moving on to the next train for a while
                 // at a busy station, should WidgetKit put off the next reload.
-                let rows = try await service.departures(from: signature, start: start, hours: 6, limit: 60)
+                let rows = try await service.departures(from: signature, start: start, hours: 6, limit: 90)
                 items = rows.map { DepartureItem($0, names: names) }
             }
+            let recent = Date.now.addingTimeInterval(-2 * 60)
+            let waiting = items.filter { !$0.departed && ($0.departure ?? .distantPast) > recent }
             return StationDeparturesEntry(
                 date: .now,
                 content: .board(
-                    station: stationName, signature: signature, destination: destination.map { names.shortName($0.id) }, departures: items
+                    station: stationName, signature: signature, destination: destination.map { names.shortName($0.id) }, departures: waiting
                 )
             )
         } catch {
