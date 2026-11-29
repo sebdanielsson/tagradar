@@ -55,6 +55,9 @@ final class LiveActivityController {
     }
 
     @ObservationIgnored private var pendingObservers: [String: Task<Void, Never>] = [:]
+    /// Scheduled activities this controller is ending right now. `reconcile` leaves them alone:
+    /// still pending but no longer recorded, they would otherwise look like a lost record.
+    @ObservationIgnored private var endingIDs: Set<String> = []
     private static let scheduledKey = "liveActivity.scheduled"
     private static let startedKey = "liveActivity.startedRuns"
     private static let autoStartedKey = "liveActivity.autoStartedRuns"
@@ -126,13 +129,19 @@ final class LiveActivityController {
             }
             // Started, or ended by someone other than this controller, which forgets its own first.
             scheduled[trainID] = nil
-            startedRuns.insert(trainID)
-            if activity?.isRunning == true || entry.start <= .now {
-                autoStartedRuns.insert(trainID)
-            }
             pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
+            // A lost record has no real start to go by: it counts as started only if it is running.
+            let started = activity?.isRunning == true || (entry.start != .distantPast && entry.start <= .now)
+            if started {
+                startedRuns.insert(trainID)
+                autoStartedRuns.insert(trainID)
+            } else if entry.start != .distantPast {
+                // Ended before its start by the system or the user: not brought back for this run.
+                startedRuns.insert(trainID)
+            }
         }
-        for activity in pending where scheduled[activity.attributes.trainID]?.activityID != activity.id {
+        for activity in pending
+            where scheduled[activity.attributes.trainID]?.activityID != activity.id && !endingIDs.contains(activity.id) {
             // Pending but unknown here (its record was lost): the next `syncScheduled` replaces it.
             scheduled[activity.attributes.trainID] = ScheduledStart(activityID: activity.id, start: .distantPast)
         }
@@ -172,7 +181,11 @@ final class LiveActivityController {
         // Following now replaces a scheduled start, which would otherwise add a second activity.
         if let pending = scheduled.removeValue(forKey: snapshot.id) {
             pendingObservers.removeValue(forKey: pending.activityID)?.cancel()
-            Task { await Self.endPending(pending.activityID) }
+            endingIDs.insert(pending.activityID)
+            Task {
+                await Self.endPending(pending.activityID)
+                self.endingIDs.remove(pending.activityID)
+            }
         }
         let attributes = TrainActivityAttributes(snapshot: snapshot, names: names)
         let activity: Activity<TrainActivityAttributes>
@@ -285,7 +298,9 @@ final class LiveActivityController {
     func cancelScheduled(_ trainID: String) async {
         guard let entry = scheduled.removeValue(forKey: trainID) else { return }
         pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
+        endingIDs.insert(entry.activityID)
         await Self.endPending(entry.activityID)
+        endingIDs.remove(entry.activityID)
     }
 
     private func schedule(_ snapshot: TrainSnapshot, names: StationNames, at start: Date) {
