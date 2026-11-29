@@ -25,7 +25,17 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SavedTrainConfigurationIntent, in _: Context) async -> Timeline<SavedTrainEntry> {
         let entry = await entry(for: configuration, refreshJourney: true)
-        return Timeline(entries: [entry], policy: .after(Self.nextRefresh(for: entry)))
+        return Timeline(entries: Self.entries(from: entry), policy: .after(Self.nextRefresh(for: entry)))
+    }
+
+    /// The entry now and, when the glance has a countdown running, again the moment it runs out, so
+    /// CarPlay and StandBy say "Departing now" on time rather than at the next reload, which WidgetKit
+    /// may put off. The phone's layouts draw the second entry the same as the first.
+    static func entries(from entry: SavedTrainEntry) -> [SavedTrainEntry] {
+        guard case let .train(train) = entry.content else { return [entry] }
+        let glance = TrainGlance(snapshot: train, names: entry.names)
+        guard glance.isCountingDown(at: entry.date), let target = glance.target else { return [entry] }
+        return [entry, SavedTrainEntry(date: target, content: entry.content, names: entry.names)]
     }
 
     private func entry(for configuration: SavedTrainConfigurationIntent, refreshJourney: Bool) async -> SavedTrainEntry {
@@ -82,6 +92,10 @@ struct SavedTrainWidget: Widget {
 struct SavedTrainWidgetView: View {
     let entry: SavedTrainEntry
     @Environment(\.widgetFamily) private var family
+    /// False where the small widget is drawn without its background: CarPlay and StandBy, read from
+    /// arm's length, and the iPad Lock Screen. CarPlay offers no way to tell it from the others, and
+    /// the glance suits them all.
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     var body: some View {
         switch entry.content {
@@ -101,6 +115,8 @@ struct SavedTrainWidgetView: View {
     @ViewBuilder
     private func trainView(_ train: TrainSnapshot) -> some View {
         switch family {
+        case .systemSmall where !showsBackground:
+            TrainGlanceView(glance: TrainGlance(snapshot: train, names: entry.names), now: entry.date)
         case .systemSmall: SmallTrainView(train: train, names: entry.names)
         case .systemMedium: MediumTrainView(train: train, names: entry.names)
         case .accessoryRectangular: RectangularTrainView(train: train, names: entry.names)

@@ -91,6 +91,49 @@ struct TrainService: Sendable {
         return try await client.fetch(query).objects.filter { !($0.deleted ?? false) }
     }
 
+    /// Arrivals at a station for the given train numbers, to tell which trains on a departure board
+    /// go on to call there. By number rather than by time, so neither a long trip (the night train
+    /// to Kiruna) nor a busy destination pushes a match out of the window or past the limit.
+    func arrivals(to signature: String, idents: Set<String>, start: Date, hours: Int = 36) async throws -> [TrainAnnouncement] {
+        guard !idents.isEmpty else { return [] }
+        let query = Self.arrivalsQuery(to: signature, idents: idents, start: start, hours: hours)
+        return try await client.fetch(query).objects.filter { !($0.deleted ?? false) }
+    }
+
+    /// Pairs each departure with its run's arrival at the destination: the same run (number and day),
+    /// the first arrival after it leaves, so a run that calls at the destination before the origin
+    /// still counts if it comes back. Departures that never get there are dropped.
+    static func pairing(
+        _ departures: [TrainAnnouncement], with arrivals: [TrainAnnouncement]
+    ) -> [(departure: TrainAnnouncement, arrival: TrainAnnouncement)] {
+        let byRun = Dictionary(grouping: arrivals) { $0.key.id }
+        return departures.compactMap { row in
+            guard let leaves = row.advertisedTimeAtLocation else { return nil }
+            let later = (byRun[row.key.id] ?? []).compactMap { arrival -> (time: Date, row: TrainAnnouncement)? in
+                guard let time = arrival.advertisedTimeAtLocation, time > leaves else { return nil }
+                return (time, arrival)
+            }
+            guard let first = later.min(by: { $0.time < $1.time }) else { return nil }
+            return (row, first.row)
+        }
+    }
+
+    static func arrivalsQuery(to signature: String, idents: Set<String>, start: Date, hours: Int) -> Query<TrainAnnouncement> {
+        Query<TrainAnnouncement>()
+            .filter(
+                .equal("ActivityType", "Ankomst"),
+                .equal("LocationSignature", signature),
+                .passengerActivity,
+                .in("AdvertisedTrainIdent", idents.sorted()),
+                .greaterThanOrEqual("AdvertisedTimeAtLocation", date: start),
+                .lessThan("AdvertisedTimeAtLocation", date: start.addingTimeInterval(TimeInterval(hours) * 3600))
+            )
+            .include(TrainAnnouncement.appFields)
+            .orderBy(Sort("AdvertisedTimeAtLocation"))
+            // A number can run more than once in the window (today's and tomorrow's run), so allow for a few each.
+            .limit(max(idents.count * 3, 50))
+    }
+
     /// Active sign/monitor messages at the given stations, de-duplicated by text.
     /// Monitor texts (the long-form disruption notices) win over announcements and platform signs.
     func stationMessages(at signatures: Set<String>) async throws -> [TrainStationMessage] {

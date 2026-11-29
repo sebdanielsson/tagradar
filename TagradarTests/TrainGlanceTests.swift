@@ -120,6 +120,9 @@ struct TrainGlanceTests {
         #expect(lost.phase == .canceled)
         #expect(lost.station == "U")
         #expect(lost.planned == time("10:40"))
+        let lostInWidget = TrainGlance(snapshot: TrainSnapshot(journey: cutShort), names: .empty)
+        #expect(lostInWidget.station == "U")
+        #expect(lostInWidget.planned == time("10:40"))
     }
 
     @Test("Drawn once its target has passed, the glance has nothing left to count down")
@@ -127,6 +130,51 @@ struct TrainGlanceTests {
         let glance = try glance(waiting())
         #expect(glance.isCountingDown(at: time("10:03")))
         #expect(!glance.isCountingDown(at: time("10:04")))
+    }
+
+    @Test("A saved train's widget glance matches its Live Activity's, with the platform found by signature")
+    func fromSnapshot() throws {
+        let journey = try TrainJourney(key: SampleRun.key, announcements: [
+            SampleRun.row("1", .departure, at: "Cst", planned: "10:00", actual: "10:10"),
+            SampleRun.row("2", .arrival, at: "U", planned: "10:40", estimated: "10:48", track: "2"),
+            SampleRun.row("3", .departure, at: "U", planned: "10:42", estimated: "10:49", track: "2"),
+            SampleRun.row("4", .arrival, at: "Tierp", planned: "11:00", estimated: "11:05"),
+            SampleRun.row("5", .departure, at: "Tierp", planned: "11:01", estimated: "11:06"),
+            SampleRun.row("6", .arrival, at: "Gä", planned: "11:30", estimated: "11:35", track: "6"),
+            SampleRun.row("7", .departure, at: "Gä", planned: "11:32", estimated: "11:37", track: "6"),
+            SampleRun.row("8", .arrival, at: "Söd", planned: "12:00", estimated: "12:05"),
+            SampleRun.row("9", .departure, at: "Söd", planned: "12:01", estimated: "12:06"),
+            SampleRun.row("10", .arrival, at: "Suc", planned: "13:00", estimated: "13:05", track: "7"),
+        ])
+        // Getting off at Gävle, two stops after the next: its platform is found among the upcoming
+        // stops by signature.
+        let snapshot = TrainSnapshot(journey: journey, segment: TripSegment(boarding: nil, alighting: "Gä"))
+        let widget = TrainGlance(snapshot: snapshot, names: .empty)
+        #expect(widget.phase == .arrival)
+        #expect(widget.station == "Gä")
+        #expect(widget.target == time("11:35"))
+        #expect(widget.track == "6")
+        // Getting off at the next stop.
+        let toNext = TrainSnapshot(journey: journey, segment: TripSegment(boarding: nil, alighting: "U"))
+        #expect(TrainGlance(snapshot: toNext, names: .empty).track == "2")
+        // Not left yet: the same departure the Live Activity counts down to. (The sample journey has
+        // no modification times, so each glance's `updatedAt` falls back to its own "now".)
+        var fromWidget = try TrainGlance(snapshot: TrainSnapshot(journey: waiting()), names: .empty)
+        var fromActivity = try glance(waiting())
+        fromWidget.updatedAt = nil
+        fromActivity.updatedAt = nil
+        #expect(fromWidget == fromActivity)
+    }
+
+    @Test("A saved train with no journey loaded yet counts down to its timetable departure")
+    func fromSavedOnly() {
+        var snapshot = TrainSnapshot(favorite: FavoriteTrain(key: SampleRun.key, journey: nil))
+        snapshot.originSignature = "Cst"
+        snapshot.scheduledDeparture = time("10:00")
+        let glance = TrainGlance(snapshot: snapshot, names: .empty)
+        #expect(glance.phase == .departure)
+        #expect(glance.target == time("10:00"))
+        #expect(glance.delay == nil)
     }
 
     @Test("A state from an older build, which does not name the trip's ends, falls back to the attributes")

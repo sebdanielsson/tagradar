@@ -552,6 +552,16 @@
         }
       }
     },
+    "Destination": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination"
+          }
+        }
+      }
+    },
     "Details": {
       "localizations": {
         "sv": {
@@ -1156,6 +1166,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "I tid"
+          }
+        }
+      }
+    },
+    "Only trains that stop there later. Leave empty for all departures.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bara tåg som stannar där senare. Lämna tomt för alla avgångar."
           }
         }
       }
