@@ -141,6 +141,7 @@ targets:
       - path: Tagradar/Support/Keychain.swift
       - path: Tagradar/Support/SharedStorage.swift
       - path: Tagradar/Support/StationNames.swift
+      - path: Tagradar/Support/Timeout.swift
       - path: Tagradar/Support/TravelTime.swift
       - path: Tagradar/Views/Components/DelayBadge.swift
       - path: Tagradar/Views/Components/DriveLine.swift
