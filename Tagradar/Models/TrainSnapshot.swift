@@ -99,6 +99,14 @@ struct TrainSnapshot: Hashable, Sendable, Identifiable {
         expectedArrival ?? scheduledArrival
     }
 
+    /// What saved runs are listed by: the timetable time at the boarding stop. Not `departureDate`
+    /// alone, which `TrainKey` normalises to midnight, so runs saved for the same day would tie and
+    /// fall back to storage order. The app's saved list and the widgets both sort by this, so they
+    /// agree on which train is next.
+    var listingDeparture: Date {
+        scheduledDeparture ?? departureDate
+    }
+
     /// True once the train has finished (or should have) so lists can drop it.
     var isOver: Bool {
         if status == .arrived {

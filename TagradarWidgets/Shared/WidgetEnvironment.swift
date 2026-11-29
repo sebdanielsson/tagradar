@@ -13,16 +13,15 @@ enum WidgetEnvironment {
         return TrafikverketClient(keyProvider: store)
     }
 
-    /// Saved trains in the order they leave the user's boarding stop. Not by the fetch's
-    /// `departureDate` alone: `TrainKey` normalises that to midnight, so runs saved for the same day
-    /// tie and "the next upcoming train" fell back to storage order — the evening train could win in
-    /// the morning. The same key as the app's saved list (`MapTrainsCard.departure(of:)`).
+    /// Saved trains in the order they leave the user's boarding stop, like the app's saved list.
+    /// The fetch's `departureDate` order alone left runs saved for the same day in storage order, so
+    /// "the next upcoming train" could be the evening one in the morning.
     @MainActor static func savedTrains() -> [TrainSnapshot] {
         guard let container else { return [] }
         let context = ModelContext(container)
         let descriptor = FetchDescriptor<FavoriteTrain>(sortBy: [SortDescriptor(\.departureDate)])
         let snapshots = (try? context.fetch(descriptor))?.map(TrainSnapshot.init(favorite:)) ?? []
-        return snapshots.sorted { ($0.scheduledDeparture ?? $0.departureDate) < ($1.scheduledDeparture ?? $1.departureDate) }
+        return snapshots.sorted { $0.listingDeparture < $1.listingDeparture }
     }
 
     @MainActor static func favoriteStations() -> [FavoriteStationSummary] {

@@ -122,7 +122,7 @@ struct MapTrainsCard: View {
         if let journey = journeyStore.cached(fav.key) {
             snapshot.apply(journey)
         }
-        return snapshot.scheduledDeparture ?? fav.departureDate
+        return snapshot.listingDeparture
     }
 
     /// Everything the user opened, saved or not. A saved run still belongs here — it is part of
