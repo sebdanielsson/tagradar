@@ -2,7 +2,8 @@ import SwiftUI
 
 /// `TrainGlance` drawn for arm's length: the Live Activity's small family (the CarPlay Dashboard, the
 /// Apple Watch Smart Stack) and the small saved-train widget in CarPlay and StandBy. Three lines, the
-/// middle one the biggest: how long until the train leaves (or arrives), in the delay's colour.
+/// middle one the biggest: how long until the train leaves (or arrives), in the delay's colour; the
+/// widget adds a fourth with the drive to the station, when it has one.
 /// Nothing to tap — CarPlay cannot open the app from either — and minutes rather than a ticking
 /// seconds counter, which only distracts a driver.
 struct TrainGlanceView: View {

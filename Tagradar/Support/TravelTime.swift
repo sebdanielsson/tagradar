@@ -17,7 +17,14 @@ enum TravelTime {
         request.source = MKMapItem(location: origin, address: nil)
         request.destination = MKMapItem(location: station, address: nil)
         request.transportType = .automobile
-        guard let eta = try? await MKDirections(request: request).calculateETA() else { return nil }
+        // Bounded: the widget waits for this before it can return its timeline at all.
+        let directions = MKDirections(request: request)
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(8))
+            directions.cancel()
+        }
+        defer { timeout.cancel() }
+        guard let eta = try? await directions.calculateETA() else { return nil }
         return TimeToSpare(drive: eta.expectedTravelTime, departure: departure, estimatedAt: now, station: signature)
     }
 }

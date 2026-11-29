@@ -314,7 +314,7 @@ struct TrainDetailView: View {
         let snapshot = TrainSnapshot(journey: journey, segment: favorite.segment)
         guard snapshot.status == .scheduled, let departure = snapshot.bestDeparture,
               TimeToSpare.isWorthEstimating(departure: departure, now: .now),
-              let station = stations.stationsBySignature[snapshot.originSignature ?? ""]?.coordinate else {
+              let origin = snapshot.originSignature, let station = stations.station(origin)?.coordinate else {
             spare = nil
             return
         }
