@@ -2,13 +2,16 @@ import SwiftUI
 
 /// `TrainGlance` drawn for arm's length: the Live Activity's small family (the CarPlay Dashboard, the
 /// Apple Watch Smart Stack) and the small saved-train widget in CarPlay and StandBy. Three lines, the
-/// middle one the biggest: how long until the train leaves (or arrives), in the delay's colour.
+/// middle one the biggest: how long until the train leaves (or arrives), in the delay's colour; the
+/// widget adds a fourth with the drive to the station, when it has one.
 /// Nothing to tap — CarPlay cannot open the app from either — and minutes rather than a ticking
 /// seconds counter, which only distracts a driver.
 struct TrainGlanceView: View {
     let glance: TrainGlance
     /// Updates have stopped arriving: the countdown is dimmed and the footer says how old it is.
     var isStale = false
+    /// The drive to the boarding station, shown while the train has not left and the estimate is fresh.
+    var spare: TimeToSpare?
     /// When the view is drawn: a widget's entry date, or now for a Live Activity. Read once, so the
     /// countdown's range cannot start after the target the check before it passed.
     var now: Date = .now
@@ -21,6 +24,10 @@ struct TrainGlanceView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             footer
+            if let spare, glance.phase == .departure, spare.isFresh(at: now), now < spare.departure {
+                DriveLine(spare: spare, now: now)
+                    .font(.caption)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

@@ -87,7 +87,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Source strings; the Swedish ones live in Tagradar/Resources/InfoPlist.xcstrings, like
         # every other user-facing string in the app.
-        NSLocationWhenInUseUsageDescription: "Tågradar uses your location to centre the map and show trains near you."
+        NSLocationWhenInUseUsageDescription: "Tågradar uses your location to centre the map, show trains near you and estimate the drive to your train's station."
         NSMicrophoneUsageDescription: "The microphone is used to search for trains and stations with your voice."
         NSSpeechRecognitionUsageDescription: "Speech recognition is used to search for trains and stations with your voice."
         UIBackgroundModes: [fetch]
@@ -141,7 +141,10 @@ targets:
       - path: Tagradar/Support/Keychain.swift
       - path: Tagradar/Support/SharedStorage.swift
       - path: Tagradar/Support/StationNames.swift
+      - path: Tagradar/Support/Timeout.swift
+      - path: Tagradar/Support/TravelTime.swift
       - path: Tagradar/Views/Components/DelayBadge.swift
+      - path: Tagradar/Views/Components/DriveLine.swift
       - path: Tagradar/Views/Components/TrackChip.swift
       - path: Tagradar/Resources/Localizable.xcstrings
       # The extension is its own binary, so it needs its own declaration of the required-reason
@@ -170,6 +173,9 @@ targets:
         CFBundleLocalizations: [en, sv]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # The saved-train widget estimates the drive to the boarding station (TravelTime), with the
+        # app's location permission when the user has extended it to widgets.
+        NSWidgetWantsLocation: true
         TRVAPIKey: "$(TRV_API_KEY)"
         AppIdentifierPrefix: "$(AppIdentifierPrefix)"
         # SharedStorage reads these from whichever bundle it is running in. Without them the

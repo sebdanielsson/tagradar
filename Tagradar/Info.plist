@@ -47,7 +47,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Tågradar uses your location to centre the map and show trains near you.</string>
+	<string>Tågradar uses your location to centre the map, show trains near you and estimate the drive to your train's station.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The microphone is used to search for trains and stations with your voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

@@ -101,7 +101,7 @@ Why, and why nothing else:
 
 - The Live Activity push server (docs/live-activity-push.md) keeps those values for as long as the activity runs, which is longer than it takes to answer the request, so Apple counts them as collected. They are deleted when the activity ends, three days after the trip at the latest. The push token is issued for one Live Activity and changes with every train followed, and nothing ties it to an account, a name or a stable device identifier, hence not linked.
 - There are no analytics, and no other data reaches the developer.
-- Location is used on the device to centre the map and to find the nearest station for "Near you"; the position never leaves the device. Only that station's signature goes to Trafikverket, in the same departure-board request as for any station the user opens.
+- Location is used on the device to centre the map and to find the nearest station for "Near you"; only that station's signature goes to Trafikverket, in the same departure-board request as for any station the user opens. To estimate the drive to a saved train's station, the position and the station's go to Apple Maps (MapKit), as when the user asks Maps for directions; that is Apple's processing, like speech recognition below, and never reaches the developer or the push server, so it is not "collected" in Apple's sense.
 - Microphone audio and speech recognition are handled by Apple's own services under Apple's privacy terms; the app stores no recordings. Apple's questionnaire asks what *you* collect, not what the system does on the user's behalf.
 - Trafikverket receives anonymous API requests carrying train numbers, station signatures and an API key — nothing that identifies the user.
 

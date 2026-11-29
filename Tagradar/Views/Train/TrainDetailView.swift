@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftData
 import SwiftUI
 import TrafikverketKit
@@ -29,6 +30,7 @@ struct TrainDetailView: View {
     @State private var error: String?
     @State private var refreshTask: Task<Void, Never>?
     @State private var followError: String?
+    @State private var spare: TimeToSpare?
 
     private var liveTrain: LiveTrain? {
         if let liveID, let t = live.train(id: liveID) {
@@ -69,6 +71,16 @@ struct TrainDetailView: View {
                                 }
                             }
                             .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let spare {
+                        Section {
+                            TimelineView(.explicit(spare.redraws(from: .now))) { context in
+                                DriveLine(spare: spare, now: context.date)
+                                    .font(.body)
+                            }
+                        } footer: {
+                            Text("From your location in the last few minutes, with Apple Maps, plus five minutes to the platform.")
                         }
                     }
                 }
@@ -216,6 +228,17 @@ struct TrainDetailView: View {
             rememberVisit()
             await autoRefresh()
         }
+        // Its own task, so a slow location fix or Maps request never holds up the train's refresh.
+        // Restarted when the journey arrives (or is saved), so the first estimate does not wait for
+        // the next minute, and never run on another train's journey (the iPad inspector reuses
+        // this view when the selection changes).
+        .task(id: "\(effectiveKey?.id ?? "")|\(journey?.key.id ?? "")|\(favorite != nil)|\(favorite?.boardingSignature ?? "")") {
+            spare = nil
+            while !Task.isCancelled {
+                await estimateDrive()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .alert("Could not start Live Activity", isPresented: Binding(get: { followError != nil }, set: {
             if !$0 {
                 followError = nil
@@ -276,6 +299,73 @@ struct TrainDetailView: View {
             if journey?.status != .arrived {
                 await load()
             }
+        }
+    }
+
+    /// The drive to the boarding station for a saved train that leaves within a few hours, when the
+    /// user has let the app use their location (this never asks). Maps is asked again a few minutes
+    /// before the estimate goes stale, with the old one still on screen; a departure that moves in
+    /// between just moves the "leave by" time.
+    private func estimateDrive() async {
+        guard let favorite, let journey, journey.key.id == effectiveKey?.id, deps.location.isAuthorized else {
+            spare = nil
+            return
+        }
+        let snapshot = TrainSnapshot(journey: journey, segment: favorite.segment)
+        guard snapshot.status == .scheduled, let departure = snapshot.bestDeparture,
+              TimeToSpare.isWorthEstimating(departure: departure, now: .now),
+              let origin = snapshot.originSignature, let station = stations.station(origin)?.coordinate else {
+            spare = nil
+            return
+        }
+        if var current = spare, current.station == snapshot.originSignature, current.isFresh(at: .now) {
+            current.departure = departure
+            spare = current
+            // Kept as it is until a few minutes before it expires, then renewed in place.
+            if Date.now < current.renewal {
+                return
+            }
+        } else {
+            // Stale, or for another station: gone until there is a new one.
+            spare = nil
+        }
+        // The waits below may outlive this task: a result that comes back after the train or its
+        // stop changed is dropped, not shown under the new one.
+        guard let here = await locationFix(), !Task.isCancelled else {
+            dropIfStale()
+            return
+        }
+        let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
+        let estimate = await TravelTime.timeToSpare(
+            from: here, to: destination, signature: snapshot.originSignature, departure: departure
+        )
+        guard !Task.isCancelled else { return }
+        if let estimate {
+            spare = estimate
+        } else {
+            dropIfStale()
+        }
+    }
+
+    /// No renewal came: the old estimate stays only while it is still fresh.
+    private func dropIfStale() {
+        if let spare, !spare.isFresh(at: .now) {
+            self.spare = nil
+        }
+    }
+
+    /// The current location, or nil after ten seconds: CoreLocation can stay silent indoors.
+    private func locationFix() async -> CLLocation? {
+        let location = deps.location
+        return await withTaskGroup(of: CLLocation?.self) { group in
+            group.addTask { await location.currentLocation() }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(10))
+                return nil
+            }
+            let first = await group.next().flatMap(\.self)
+            group.cancelAll()
+            return first
         }
     }
 

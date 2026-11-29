@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import WidgetKit
 
@@ -12,6 +13,8 @@ struct SavedTrainEntry: TimelineEntry {
     let date: Date
     let content: Content
     var names: StationNames = .empty
+    /// The drive to the boarding station from where the user is, when the train leaves soon.
+    var spare: TimeToSpare?
 }
 
 struct SavedTrainProvider: AppIntentTimelineProvider {
@@ -23,22 +26,38 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         await entry(for: configuration, refreshJourney: false)
     }
 
-    func timeline(for configuration: SavedTrainConfigurationIntent, in _: Context) async -> Timeline<SavedTrainEntry> {
-        let entry = await entry(for: configuration, refreshJourney: true)
-        return Timeline(entries: Self.entries(from: entry), policy: .after(Self.nextRefresh(for: entry)))
+    func timeline(for configuration: SavedTrainConfigurationIntent, in context: Context) async -> Timeline<SavedTrainEntry> {
+        // Only the small size shows the drive (in CarPlay and StandBy): the others skip the location
+        // fix and the Maps request.
+        let entry = await entry(for: configuration, refreshJourney: true, estimateDrive: context.family == .systemSmall)
+        // A drive estimate is shown for a quarter of an hour: ask for the next reload by then, so the
+        // line is renewed rather than gone until a reload that may be much later.
+        let reload = min(Self.nextRefresh(for: entry), entry.spare?.renewal ?? .distantFuture)
+        return Timeline(entries: Self.entries(from: entry), policy: .after(reload))
     }
 
-    /// The entry now and, when the glance has a countdown running, again the moment it runs out, so
-    /// CarPlay and StandBy say "Departing now" on time rather than at the next reload, which WidgetKit
-    /// may put off. The phone's layouts draw the second entry the same as the first.
+    /// The entry now and again at each moment the glance changes by itself, so CarPlay and StandBy
+    /// keep up without a reload, which WidgetKit may put off: when the countdown runs out ("Departing
+    /// now"), when the drive line turns to "leave now" and then "too late by car", and when its
+    /// estimate expires. The phone's layouts draw these entries the same as the first.
     static func entries(from entry: SavedTrainEntry) -> [SavedTrainEntry] {
         guard case let .train(train) = entry.content else { return [entry] }
         let glance = TrainGlance(snapshot: train, names: entry.names)
-        guard glance.isCountingDown(at: entry.date), let target = glance.target else { return [entry] }
-        return [entry, SavedTrainEntry(date: target, content: entry.content, names: entry.names)]
+        var moments: [Date] = []
+        if glance.isCountingDown(at: entry.date), let target = glance.target {
+            moments.append(target)
+        }
+        // The drive line turns to "leave now", then "too late by car", and later goes, at its own moments.
+        if let spare = entry.spare {
+            moments += [spare.leaveBy, spare.tooLate, spare.expires]
+        }
+        let later = Set(moments.filter { $0 > entry.date }).sorted()
+        return [entry] + later.map { SavedTrainEntry(date: $0, content: entry.content, names: entry.names, spare: entry.spare) }
     }
 
-    private func entry(for configuration: SavedTrainConfigurationIntent, refreshJourney: Bool) async -> SavedTrainEntry {
+    private func entry(
+        for configuration: SavedTrainConfigurationIntent, refreshJourney: Bool, estimateDrive: Bool = false
+    ) async -> SavedTrainEntry {
         let client = await MainActor.run { WidgetEnvironment.makeClient() }
         let saved = await MainActor.run { WidgetEnvironment.savedTrains() }
         let names = await WidgetEnvironment.stationNames(client: client)
@@ -54,10 +73,26 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         guard let client else {
             return SavedTrainEntry(date: .now, content: .noAPIKey, names: names)
         }
+        var spare: TimeToSpare?
         if refreshJourney {
             snapshot = await WidgetEnvironment.refresh(snapshot, client: client)
+            if estimateDrive {
+                spare = await Self.timeToSpare(for: snapshot, names: names)
+            }
         }
-        return SavedTrainEntry(date: .now, content: .train(snapshot), names: names)
+        return SavedTrainEntry(date: .now, content: .train(snapshot), names: names, spare: spare)
+    }
+
+    /// The drive to the boarding station, for a train that has not left and leaves within a few
+    /// hours, when the user lets widgets use their location.
+    @MainActor
+    private static func timeToSpare(for train: TrainSnapshot, names: StationNames) async -> TimeToSpare? {
+        guard train.status == .scheduled || train.status == nil, let departure = train.bestDeparture,
+              TimeToSpare.isWorthEstimating(departure: departure, now: .now),
+              let station = names.station(train.originSignature)?.coordinate,
+              let here = await OneShotLocation().fetch() else { return nil }
+        let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
+        return await TravelTime.timeToSpare(from: here, to: destination, signature: train.originSignature, departure: departure)
     }
 
     /// Frequent while the train runs, relaxed when it is hours away. WidgetKit applies its own budget on top.
@@ -116,7 +151,7 @@ struct SavedTrainWidgetView: View {
     private func trainView(_ train: TrainSnapshot) -> some View {
         switch family {
         case .systemSmall where !showsBackground:
-            TrainGlanceView(glance: TrainGlance(snapshot: train, names: entry.names), now: entry.date)
+            TrainGlanceView(glance: TrainGlance(snapshot: train, names: entry.names), spare: entry.spare, now: entry.date)
         case .systemSmall: SmallTrainView(train: train, names: entry.names)
         case .systemMedium: MediumTrainView(train: train, names: entry.names)
         case .accessoryRectangular: RectangularTrainView(train: train, names: entry.names)
