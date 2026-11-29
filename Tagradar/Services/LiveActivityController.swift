@@ -18,8 +18,14 @@ final class LiveActivityController {
     }
 
     private(set) var followedIDs: Set<String> = []
-    /// Saved trains whose Live Activity is scheduled to start by itself before they leave.
-    private(set) var scheduledIDs: Set<String> = []
+    /// Saved trains whose Live Activity is scheduled to start by itself before they leave, and when.
+    /// Observed, so the train view's "starts at" row follows changes made after it appeared.
+    private(set) var scheduledStarts: [String: Date] = [:]
+
+    var scheduledIDs: Set<String> {
+        Set(scheduledStarts.keys)
+    }
+
     /// Set by `AppDependencies`: reads the saved train's stops and the alert settings.
     @ObservationIgnored var pushPreferences: (String) async -> PushPreferences = { _ in PushPreferences(segment: nil, alerts: false) }
 
@@ -33,7 +39,7 @@ final class LiveActivityController {
     /// a pending activity does not say when it will start.
     @ObservationIgnored private var scheduled: [String: ScheduledStart] {
         didSet {
-            scheduledIDs = Set(scheduled.keys)
+            scheduledStarts = scheduled.mapValues(\.start)
             if let data = try? JSONEncoder().encode(scheduled) {
                 SharedStorage.defaults.set(data, forKey: Self.scheduledKey)
             }
@@ -46,13 +52,24 @@ final class LiveActivityController {
         didSet { SharedStorage.defaults.set(startedRuns.sorted(), forKey: Self.startedKey) }
     }
 
+    /// Runs whose scheduled activity has started, with its alert: their 30-minute reminder stays
+    /// withdrawn, which `startedRuns` alone cannot say (Follow puts runs there too).
+    @ObservationIgnored private var autoStartedRuns: Set<String> {
+        didSet { SharedStorage.defaults.set(autoStartedRuns.sorted(), forKey: Self.autoStartedKey) }
+    }
+
     @ObservationIgnored private var pendingObservers: [String: Task<Void, Never>] = [:]
     private static let scheduledKey = "liveActivity.scheduled"
     private static let startedKey = "liveActivity.startedRuns"
+    private static let autoStartedKey = "liveActivity.autoStartedRuns"
 
     struct ScheduledStart: Codable, Equatable {
         var activityID: String
         var start: Date
+        /// The boarding stop and track the alert names, fixed when scheduled: a change to either
+        /// means asking again, however little the time moves.
+        var origin: String?
+        var track: String?
     }
 
     /// How long a state stays fresh before the system dims it, when there is no cadence to go by.
@@ -64,7 +81,8 @@ final class LiveActivityController {
         scheduled = defaults.data(forKey: Self.scheduledKey)
             .flatMap { try? JSONDecoder().decode([String: ScheduledStart].self, from: $0) } ?? [:]
         startedRuns = Set(defaults.stringArray(forKey: Self.startedKey) ?? [])
-        scheduledIDs = Set(scheduled.keys)
+        autoStartedRuns = Set(defaults.stringArray(forKey: Self.autoStartedKey) ?? [])
+        scheduledStarts = scheduled.mapValues(\.start)
         restore()
     }
 
@@ -90,11 +108,23 @@ final class LiveActivityController {
             observe(activityID: activity.id, trainID: trainID)
         }
         let pending = all.filter { $0.activityState == .pending }
-        let pendingIDs = Set(pending.map(\.id))
-        for (trainID, entry) in scheduled where !pendingIDs.contains(entry.activityID) {
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (trainID, entry) in scheduled {
+            let activity = byID[entry.activityID]
+            if activity?.activityState == .pending {
+                continue
+            }
+            // Not listed at all while its start is still ahead: kept, in case ActivityKit does not
+            // list pending activities, rather than taken for started.
+            if activity == nil, entry.start > .now {
+                continue
+            }
             // Started, or ended by someone other than this controller, which forgets its own first.
             scheduled[trainID] = nil
             startedRuns.insert(trainID)
+            if activity?.isRunning == true || entry.start <= .now {
+                autoStartedRuns.insert(trainID)
+            }
             pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
         }
         for activity in pending where scheduled[activity.attributes.trainID]?.activityID != activity.id {
@@ -108,7 +138,13 @@ final class LiveActivityController {
 
     /// When the train's scheduled activity starts by itself, if it is scheduled.
     func scheduledStart(for id: String) -> Date? {
-        scheduled[id].map(\.start).flatMap { $0 == .distantPast ? nil : $0 }
+        scheduledStarts[id].flatMap { $0 == .distantPast ? nil : $0 }
+    }
+
+    /// Whether the train's Live Activity alert takes the place of its 30-minute reminder: it is
+    /// scheduled, or its scheduled activity has started.
+    func replacesReminder(_ id: String) -> Bool {
+        scheduled[id] != nil || autoStartedRuns.contains(id)
     }
 
     func isFollowing(_ id: String) -> Bool {
@@ -153,11 +189,26 @@ final class LiveActivityController {
     /// and none for the rest; nil `lead` cancels them all. Call it from the foreground: ActivityKit
     /// takes requests from nowhere else. A pending start that has moved by less than five minutes is
     /// left alone, because rescheduling means ending it and asking again.
-    func syncScheduled(_ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, now: Date = .now) async {
-        startedRuns.formIntersection(Set(saved.map(\.id)).union(followedIDs))
-        let wanted = Self.schedulePlan(saved, lead: lead, excluding: followedIDs.union(startedRuns), now: now)
+    func syncScheduled(
+        _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], now: Date = .now
+    ) async {
+        let current = Set(saved.map(\.id)).union(followedIDs)
+        startedRuns.formIntersection(current)
+        autoStartedRuns.formIntersection(current)
+        let excluded = followedIDs.union(startedRuns).union(muted)
+        let wanted = Self.schedulePlan(saved, lead: lead, excluding: excluded, now: now)
+        let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (trainID, entry) in scheduled {
-            if let start = wanted[trainID], abs(start.timeIntervalSince(entry.start)) < 5 * 60 {
+            let train = byID[trainID]
+            let stillWanted = lead != nil && !excluded.contains(trainID) && (train?.status == .scheduled || train?.status == nil)
+                && train != nil
+            // Due within the minute: the plan only offers starts further ahead than that, but a
+            // start this close is left to happen.
+            if stillWanted, entry.start <= now.addingTimeInterval(60) {
+                continue
+            }
+            if let start = wanted[trainID], let train, abs(start.timeIntervalSince(entry.start)) < 5 * 60,
+               entry.origin == train.originSignature, entry.track == train.originTrack {
                 continue
             }
             await cancelScheduled(trainID)
@@ -200,7 +251,12 @@ final class LiveActivityController {
         let content = Self.content(for: snapshot, names: names, from: start)
         let text = TrainAlerts.reminderText(for: snapshot, departure: departure, names: names)
         // Fixed when scheduled: the next foreground refresh reschedules it if the time moves much.
-        let alert = AlertConfiguration(title: "\(text.title)", body: "\(text.body)", sound: .default)
+        // Already localized, so passed as text rather than as catalog keys.
+        let alert = AlertConfiguration(
+            title: LocalizedStringResource(stringLiteral: text.title),
+            body: LocalizedStringResource(stringLiteral: text.body),
+            sound: .default
+        )
         let activity: Activity<TrainActivityAttributes>
         do {
             do {
@@ -218,7 +274,9 @@ final class LiveActivityController {
             logger.error("Could not schedule a Live Activity: \(error.localizedDescription, privacy: .public)")
             return
         }
-        scheduled[snapshot.id] = ScheduledStart(activityID: activity.id, start: start)
+        scheduled[snapshot.id] = ScheduledStart(
+            activityID: activity.id, start: start, origin: snapshot.originSignature, track: snapshot.originTrack
+        )
         watchPending(activity.id)
         logger.info("Scheduled train \(snapshot.id, privacy: .public) for \(start, privacy: .public)")
     }

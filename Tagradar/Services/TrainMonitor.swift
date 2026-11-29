@@ -215,16 +215,17 @@ final class TrainMonitor {
     /// leaves the scheduled ones as they are, and iOS starts them on time all the same.
     private func scheduleLiveActivities(_ saved: [TrainSnapshot], names: StationNames) async {
         guard UIApplication.shared.applicationState == .active else { return }
-        await activities.syncScheduled(saved, names: names, lead: settings.liveActivityLead)
+        // A muted train gets no alert of any kind, and the start would come with one.
+        await activities.syncScheduled(saved, names: names, lead: settings.liveActivityLead, muted: alerts.mutedIDs)
         for id in activities.scheduledIDs {
             alerts.cancelReminder(id)
         }
     }
 
     /// The "departs soon" reminder, unless the train's Live Activity is scheduled to start before
-    /// departure: its alert says the same.
+    /// departure, or has: its alert says the same.
     private func reminder(for snapshot: TrainSnapshot, names: StationNames) {
-        if activities.scheduledIDs.contains(snapshot.id) {
+        if activities.replacesReminder(snapshot.id) {
             alerts.cancelReminder(snapshot.id)
         } else {
             alerts.scheduleReminder(for: snapshot, names: names)
