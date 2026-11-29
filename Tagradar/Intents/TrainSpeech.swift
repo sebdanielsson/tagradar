@@ -1,0 +1,51 @@
+import Foundation
+
+/// A saved train as one sentence for Siri to say: when it leaves (or arrives, once under way), how
+/// long that is from now, how late it is and from which track. Spoken, so it is the whole answer
+/// on its own — in CarPlay there is nothing else to look at.
+enum TrainSpeech {
+    static func sentence(for train: TrainSnapshot, names: StationNames, now: Date = .now) -> String {
+        let name = train.displayName
+        switch train.status {
+        case .canceled:
+            return String(localized: "\(name) is canceled.")
+        case .arrived:
+            return String(localized: "\(name) has arrived at \(names.name(train.destinationSignature)).")
+        case .enRoute:
+            guard let arrival = train.bestArrival else {
+                return String(localized: "\(name) is on its way to \(names.name(train.destinationSignature)).")
+            }
+            let station = names.name(train.destinationSignature)
+            var parts = [String(localized: "\(name) arrives at \(station) \(relative(arrival, now: now)), at \(Format.clock(arrival))")]
+            parts += lateness(planned: train.scheduledArrival, expected: train.expectedArrival).map { [$0] } ?? []
+            return parts.joined(separator: ", ") + "."
+        case .scheduled, nil:
+            guard let departure = train.bestDeparture else {
+                return String(localized: "\(name) has no departure time yet.")
+            }
+            let station = names.name(train.originSignature)
+            var parts = [String(localized: "\(name) leaves \(station) \(relative(departure, now: now)), at \(Format.clock(departure))")]
+            parts += lateness(planned: train.scheduledDeparture, expected: train.expectedDeparture).map { [$0] } ?? []
+            if let track = train.originTrack {
+                parts.append(String(localized: "from track \(track)"))
+            }
+            return parts.joined(separator: ", ") + "."
+        }
+    }
+
+    /// "in 35 minutes", "in 2 hours", "tomorrow": the answer to "how much of a hurry am I in".
+    static func relative(_ date: Date, now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+
+    /// "4 minutes late", or nothing when the train is on time or early.
+    private static func lateness(planned: Date?, expected: Date?) -> String? {
+        guard let planned, let expected else { return nil }
+        let minutes = Int((expected.timeIntervalSince(planned) / 60).rounded())
+        guard minutes >= 1 else { return nil }
+        return String(localized: "\(minutes) minutes late")
+    }
+}

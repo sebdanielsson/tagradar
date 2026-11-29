@@ -4,6 +4,16 @@
     "%@ %@": {
       "shouldTranslate": false
     },
+    "%@ arrives at %@ %@, at %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ankommer till %@ %@, kl. %@"
+          }
+        }
+      }
+    },
     "%@ away": {
       "localizations": {
         "sv": {
@@ -24,6 +34,56 @@
         }
       }
     },
+    "%@ has arrived at %@.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ har ankommit till %@."
+          }
+        }
+      }
+    },
+    "%@ has no departure time yet.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ har ingen avgångstid ännu."
+          }
+        }
+      }
+    },
+    "%@ is canceled.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ är inställt."
+          }
+        }
+      }
+    },
+    "%@ is on its way to %@.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ är på väg till %@."
+          }
+        }
+      }
+    },
+    "%@ leaves %@ %@, at %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ går från %@ %@, kl. %@"
+          }
+        }
+      }
+    },
     "%@ – %@": {
       "shouldTranslate": false
     },
@@ -36,6 +96,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld min"
+          }
+        }
+      }
+    },
+    "%lld minutes late": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minute late"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minutes late"
+                }
+              }
+            }
+          }
+        },
+        "sv": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minut sent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minuter sent"
+                }
+              }
+            }
           }
         }
       }
@@ -642,6 +742,16 @@
         }
       }
     },
+    "Follow next saved train": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Följ nästa sparade tåg"
+          }
+        }
+      }
+    },
     "Follow one of your saved trains from the Home Screen or Lock Screen.": {
       "localizations": {
         "sv": {
@@ -652,12 +762,42 @@
         }
       }
     },
+    "Follow train": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Följ tåg"
+          }
+        }
+      }
+    },
     "Following": {
       "localizations": {
         "sv": {
           "stringUnit": {
             "state": "translated",
             "value": "Följer"
+          }
+        }
+      }
+    },
+    "Following %@.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Följer %@."
+          }
+        }
+      }
+    },
+    "from track %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "från spår %@"
           }
         }
       }
@@ -768,6 +908,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live Activities"
+          }
+        }
+      }
+    },
+    "Live Activities are turned off for Tågradar.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activities är avstängda för Tågradar."
           }
         }
       }
@@ -922,6 +1072,16 @@
         }
       }
     },
+    "Next saved train": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nästa sparade tåg"
+          }
+        }
+      }
+    },
     "Next six hours": {
       "localizations": {
         "sv": {
@@ -938,6 +1098,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nästa station"
+          }
+        }
+      }
+    },
+    "Next train": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nästa tåg"
           }
         }
       }
@@ -1440,6 +1610,16 @@
         }
       }
     },
+    "Says when your next saved train leaves, how late it is and from which track.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Säger när ditt nästa sparade tåg går, hur sent det är och från vilket spår."
+          }
+        }
+      }
+    },
     "Scheduled": {
       "localizations": {
         "sv": {
@@ -1606,6 +1786,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starta före avgång"
+          }
+        }
+      }
+    },
+    "Starts the Live Activity for your next saved train, on the Lock Screen and the CarPlay Dashboard.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startar Live Activity för ditt nästa sparade tåg, på låsskärmen och i CarPlay."
           }
         }
       }
@@ -2026,6 +2216,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Igår"
+          }
+        }
+      }
+    },
+    "You have no upcoming saved trains.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du har inga kommande sparade tåg."
           }
         }
       }

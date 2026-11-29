@@ -205,6 +205,20 @@ final class TrainMonitor {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    // MARK: Siri
+
+    /// The next saved train that is not over, freshly loaded: what Siri is asked about. In the same
+    /// order as the saved list and the widgets, so "my next train" is the one they show first.
+    func nextSavedTrain() async -> TrainSnapshot? {
+        let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
+        let upcoming = favorites.map(TrainSnapshot.init(favorite:)).filter { !$0.isOver }
+        guard var next = upcoming.min(by: TrainSnapshot.listedBefore) else { return nil }
+        if let journey = try? await journeys.load(next.key, force: true) {
+            next.apply(journey)
+        }
+        return next
+    }
+
     // MARK: Starting before departure
 
     /// Brings the scheduled Live Activities in line with the saved trains and the setting, from what
@@ -254,7 +268,7 @@ final class TrainMonitor {
         }
     }
 
-    private var currentNames: StationNames {
+    var currentNames: StationNames {
         stations.isLoaded ? StationNames(stations: stations.stationsBySignature) : StationNames.loadCached()
     }
 }

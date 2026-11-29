@@ -48,6 +48,15 @@ A Live Activity only exists once someone taps Follow, and nobody should have to 
 - **Updates once it starts.** A pending activity isn't registered with the push server. When it starts, `reconcile` (on launch, at the start of every refresh, or right away if the app is running) follows it like any other: `TrainMonitor` updates it, and its push token goes to the server. If the app hasn't run since the start, the activity shows its scheduled content until the next background refresh. Whether iOS delivers the token at start without the app running is not documented; this has to be checked on a TestFlight build, because a Personal Team build can't receive pushes.
 - **Pending activities are invisible otherwise.** A pending activity doesn't say when it will start, so the controller keeps each scheduled train's activity ID, start, boarding stop and track in the App Group defaults (`liveActivity.scheduled`), along with the runs already started (`liveActivity.startedRuns`, `liveActivity.autoStartedRuns`). Whether ActivityKit lists pending activities in `Activity.activities` is not documented: a scheduled start that isn't listed is kept until its start time rather than taken for started, but then Follow can't end it first. Check on a device.
 
+## Siri
+
+Siri answers without a CarPlay app or entitlement, and talking is what a driver can do. Two App Shortcuts (`Tagradar/Intents/TrainIntents.swift`) work with no setup, in English and Swedish (`AppShortcuts.xcstrings`):
+
+- **"When does my train leave in Tågradar"** / **"När går mitt tåg i Tågradar"** (`NextTrainIntent`): one sentence about the next saved train, freshly loaded. For example: "SJ Snabbtåg 537 leaves Uppsala C in 35 minutes, at 08:19, 4 minutes late, from track 3." Once the train is under way it gives the arrival instead (`TrainSpeech`).
+- **"Follow my train in Tågradar"** / **"Följ mitt tåg i Tågradar"** (`FollowNextTrainIntent`): starts the next saved train's Live Activity, so it appears on the Dashboard. It's a `LiveActivityIntent`, the kind of intent that may start an activity while the app is in the background.
+
+"Next" is the first saved train that isn't over, in the same order as the saved list and the widgets (`TrainSnapshot.listedBefore`). The intents get `TrainMonitor` and `LiveActivityController` from `AppDependencyManager`, which `TagradarApp` sets up first thing, because Siri may launch the app in the background just to run one. Whether Siri in CarPlay runs a third-party shortcut that answers with dialog is not documented; check it in the CarPlay Simulator.
+
 ## Testing
 
 - The CarPlay Simulator (Additional Tools for Xcode) with a real iPhone connected over USB. Lock the phone, and check light and dark mode.

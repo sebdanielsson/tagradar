@@ -1,0 +1,36 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Follow my train in ${applicationName}": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Följ mitt tåg i ${applicationName}"
+          }
+        }
+      }
+    },
+    "Next train in ${applicationName}": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nästa tåg i ${applicationName}"
+          }
+        }
+      }
+    },
+    "When does my train leave in ${applicationName}": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "När går mitt tåg i ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

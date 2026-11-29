@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftData
 import SwiftUI
 import UserNotifications
@@ -23,6 +24,10 @@ struct TagradarApp: App {
         )
         TrainMonitor.register(dependencies.monitor)
         UNUserNotificationCenter.current().delegate = notificationDelegate
+        // What the Siri intents (`TrainIntents.swift`) reach for. Siri may launch the app in the
+        // background just to run one, so this is set up before anything else needs it.
+        AppDependencyManager.shared.add(dependency: dependencies.monitor)
+        AppDependencyManager.shared.add(dependency: dependencies.activities)
     }
 
     var body: some Scene {

@@ -1,0 +1,75 @@
+import AppIntents
+import Foundation
+
+/// "When does my train leave?", answered out loud without opening the app, so it works hands-free
+/// and in CarPlay, where Tågradar has no app of its own: the next saved train, freshly loaded.
+struct NextTrainIntent: AppIntent {
+    static let title: LocalizedStringResource = "Next saved train"
+    static let description = IntentDescription("Says when your next saved train leaves, how late it is and from which track.")
+
+    @Dependency private var monitor: TrainMonitor
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let train = await monitor.nextSavedTrain() else {
+            return .result(dialog: IntentDialog(stringLiteral: String(localized: "You have no upcoming saved trains.")))
+        }
+        return .result(dialog: IntentDialog(stringLiteral: TrainSpeech.sentence(for: train, names: monitor.currentNames)))
+    }
+}
+
+/// "Follow my train": starts the next saved train's Live Activity from Siri, so it appears on the
+/// Lock Screen and the CarPlay Dashboard without touching the phone. A `LiveActivityIntent` because
+/// that is what may start an activity while the app is in the background.
+struct FollowNextTrainIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Follow next saved train"
+    static let description = IntentDescription(
+        "Starts the Live Activity for your next saved train, on the Lock Screen and the CarPlay Dashboard."
+    )
+
+    @Dependency private var monitor: TrainMonitor
+    @Dependency private var activities: LiveActivityController
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let train = await monitor.nextSavedTrain() else {
+            return .result(dialog: IntentDialog(stringLiteral: String(localized: "You have no upcoming saved trains.")))
+        }
+        let names = monitor.currentNames
+        let sentence = TrainSpeech.sentence(for: train, names: names)
+        // Only a train that still has somewhere to go gets an activity; the rest just get the answer.
+        guard train.status == .scheduled || train.status == .enRoute || train.status == nil else {
+            return .result(dialog: IntentDialog(stringLiteral: sentence))
+        }
+        guard activities.isAvailable else {
+            let off = String(localized: "Live Activities are turned off for Tågradar.")
+            return .result(dialog: IntentDialog(stringLiteral: "\(off) \(sentence)"))
+        }
+        try activities.follow(train, names: names)
+        let following = String(localized: "Following \(train.displayName).")
+        return .result(dialog: IntentDialog(stringLiteral: "\(following) \(sentence)"))
+    }
+}
+
+/// The phrases Siri knows without setup. Swedish ones are in `AppShortcuts.xcstrings`.
+struct TagradarShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: NextTrainIntent(),
+            phrases: [
+                "When does my train leave in \(.applicationName)",
+                "Next train in \(.applicationName)",
+            ],
+            shortTitle: "Next train",
+            systemImageName: "train.side.front.car"
+        )
+        AppShortcut(
+            intent: FollowNextTrainIntent(),
+            phrases: [
+                "Follow my train in \(.applicationName)",
+            ],
+            shortTitle: "Follow train",
+            systemImageName: "dot.radiowaves.left.and.right"
+        )
+    }
+}
