@@ -32,7 +32,9 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         // A train that no longer reaches the board's destination is as good as canceled to the user.
         canceled = row.isCanceled || (arrival?.isCanceled ?? false)
         delay = row.delay
-        self.arrival = arrival.flatMap { $0.estimatedTimeAtLocation ?? $0.timeAtLocation ?? $0.advertisedTimeAtLocation }
+        // None for an arrival that is canceled: the row says "Canceled", not when it would have come.
+        self.arrival = arrival
+            .flatMap { $0.isCanceled ? nil : ($0.estimatedTimeAtLocation ?? $0.timeAtLocation ?? $0.advertisedTimeAtLocation) }
     }
 
     /// When the train leaves: the estimate when there is one, otherwise the timetable.
@@ -96,7 +98,10 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
         let signature = configuration.station?.id ?? favorites.first?.signature
         guard let signature else { return StationDeparturesEntry(date: .now, content: .noStation) }
         guard let client else { return StationDeparturesEntry(date: .now, content: .noAPIKey) }
-        let stationName = configuration.station?.name ?? names.name(signature)
+        // Short names on a filtered board, whose title holds both ends on one line.
+        let stationName = configuration.destination == nil
+            ? configuration.station?.name ?? names.name(signature)
+            : names.shortName(signature)
         // The same station as both ends would filter out every train; it means no filter.
         let destination = configuration.destination.flatMap { $0.id == signature ? nil : $0 }
         do {
@@ -106,12 +111,16 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
             if let destination {
                 items = try await Self.departures(from: signature, to: destination.id, start: start, service: service, names: names)
             } else {
-                let rows = try await service.departures(from: signature, start: start, hours: 6, limit: 30)
+                // Enough for the small size's countdown to keep moving on to the next train for a while
+                // at a busy station, should WidgetKit put off the next reload.
+                let rows = try await service.departures(from: signature, start: start, hours: 6, limit: 60)
                 items = rows.map { DepartureItem($0, names: names) }
             }
             return StationDeparturesEntry(
                 date: .now,
-                content: .board(station: stationName, signature: signature, destination: destination?.name, departures: items)
+                content: .board(
+                    station: stationName, signature: signature, destination: destination.map { names.shortName($0.id) }, departures: items
+                )
             )
         } catch {
             return StationDeparturesEntry(date: .now, content: .failed)
@@ -291,7 +300,9 @@ struct StationDeparturesView: View {
                 }
             } else {
                 Spacer(minLength: 0)
-                Text("No departures in the next six hours.")
+                // Every train fetched has left by now but the reload that brings the next ones is
+                // late: that is not the same as a quiet board.
+                Text(departures.isEmpty ? "No departures in the next six hours." : "Loading")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
