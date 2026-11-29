@@ -111,8 +111,9 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
             : names.shortName(signature)
         do {
             let service = TrainService(client: client)
-            // Half an hour back, so a delayed train still at the platform stays on the board; the
-            // ones that have left are dropped below.
+            // Half an hour back, so a delayed train still at the platform stays on the board (the
+            // ones that have left are dropped below), and seven hours on, so the board still looks
+            // six hours ahead.
             let start = Date.now.addingTimeInterval(-30 * 60)
             let items: [DepartureItem]
             if let destination {
@@ -120,11 +121,16 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
             } else {
                 // Enough for the small size's countdown to keep moving on to the next train for a while
                 // at a busy station, should WidgetKit put off the next reload.
-                let rows = try await service.departures(from: signature, start: start, hours: 6, limit: 90)
+                let rows = try await service.departures(from: signature, start: start, hours: 7, limit: 90)
                 items = rows.map { DepartureItem($0, names: names) }
             }
-            let recent = Date.now.addingTimeInterval(-2 * 60)
-            let waiting = items.filter { !$0.departed && ($0.departure ?? .distantPast) > recent }
+            // Gone once its departure is reported. One that never is (rare) goes a quarter of an
+            // hour after its last known time, and a canceled one shortly after its own.
+            let now = Date.now
+            let waiting = items.filter { item in
+                guard !item.departed, let time = item.departure else { return false }
+                return time > now.addingTimeInterval(item.canceled ? -2 * 60 : -15 * 60)
+            }
             return StationDeparturesEntry(
                 date: .now,
                 content: .board(
@@ -144,7 +150,7 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
     private static func departures(
         from origin: String, to destination: String, start: Date, service: TrainService, names: StationNames
     ) async throws -> [DepartureItem] {
-        let rows = try await service.departures(from: origin, start: start, hours: 6, limit: 500)
+        let rows = try await service.departures(from: origin, start: start, hours: 7, limit: 500)
         let idents = Set(rows.compactMap(\.advertisedTrainIdent))
         let arrivalRows = try await service.arrivals(to: destination, idents: idents, start: start)
         return TrainService.pairing(rows, with: arrivalRows).prefix(30).map {
