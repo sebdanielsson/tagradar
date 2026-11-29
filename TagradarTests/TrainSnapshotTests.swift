@@ -149,6 +149,36 @@ struct TrainSnapshotTests {
         #expect(TripSegment(boarding: "Xyz", alighting: nil)?.range(in: stops) == 0 ... 3)
         #expect(TripSegment(boarding: nil, alighting: nil) == nil)
     }
+
+    @Test("Runs saved for the same day are listed by when they leave the boarding stop, not by their shared day")
+    func listingOrder() {
+        let evening = FavoriteTrain(key: TrainKey(ident: "1", departureDate: SampleRun.key.departureDate), journey: nil)
+        evening.scheduledDeparture = SampleRun.key.departureDate.addingTimeInterval(18 * 3600)
+        let morning = FavoriteTrain(key: TrainKey(ident: "2", departureDate: SampleRun.key.departureDate), journey: nil)
+        morning.scheduledDeparture = SampleRun.key.departureDate.addingTimeInterval(7 * 3600)
+        // Boards halfway: listed by its boarding time, not the run's first departure.
+        let boardingLater = FavoriteTrain(key: TrainKey(ident: "3", departureDate: SampleRun.key.departureDate), journey: nil)
+        boardingLater.scheduledDeparture = SampleRun.key.departureDate.addingTimeInterval(6 * 3600)
+        boardingLater.boardingSignature = "U"
+        boardingLater.boardingTime = SampleRun.key.departureDate.addingTimeInterval(9 * 3600)
+        let order = [evening, morning, boardingLater].map(TrainSnapshot.init(favorite:))
+            .sorted(by: TrainSnapshot.listedBefore)
+            .map(\.ident)
+        #expect(order == ["2", "3", "1"])
+        // No time cached yet: the run's day is all there is.
+        let unknown = TrainSnapshot(favorite: FavoriteTrain(key: SampleRun.key, journey: nil))
+        #expect(unknown.listingDeparture == SampleRun.key.departureDate)
+    }
+
+    @Test("Runs listed at the same time keep one order, whichever way round they come")
+    func listingTieBreak() {
+        let day = SampleRun.key.departureDate
+        let first = TrainSnapshot(favorite: FavoriteTrain(key: TrainKey(ident: "10", departureDate: day), journey: nil))
+        let second = TrainSnapshot(favorite: FavoriteTrain(key: TrainKey(ident: "20", departureDate: day), journey: nil))
+        #expect(first.listingDeparture == second.listingDeparture)
+        #expect([first, second].sorted(by: TrainSnapshot.listedBefore) == [second, first].sorted(by: TrainSnapshot.listedBefore))
+        #expect(TrainSnapshot.listedBefore(first, second) != TrainSnapshot.listedBefore(second, first))
+    }
 }
 
 @Suite("Alert rules")

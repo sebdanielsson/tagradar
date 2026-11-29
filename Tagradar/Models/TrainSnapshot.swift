@@ -99,6 +99,21 @@ struct TrainSnapshot: Hashable, Sendable, Identifiable {
         expectedArrival ?? scheduledArrival
     }
 
+    /// What saved runs are listed by: the timetable time at the boarding stop. Not `departureDate`
+    /// alone, which `TrainKey` normalises to midnight, so runs saved for the same day would tie and
+    /// fall back to storage order.
+    var listingDeparture: Date {
+        scheduledDeparture ?? departureDate
+    }
+
+    /// The order saved runs are listed in, shared by the app's saved list and the widgets so they
+    /// list them the same way: by `listingDeparture`, the id breaking ties (runs with no time
+    /// cached yet, or leaving together), because `sorted` is not stable and the widget's "next
+    /// train" must not swap between reloads.
+    static func listedBefore(_ lhs: TrainSnapshot, _ rhs: TrainSnapshot) -> Bool {
+        (lhs.listingDeparture, lhs.id) < (rhs.listingDeparture, rhs.id)
+    }
+
     /// True once the train has finished (or should have) so lists can drop it.
     var isOver: Bool {
         if status == .arrived {

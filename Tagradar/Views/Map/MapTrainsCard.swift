@@ -74,11 +74,12 @@ struct MapTrainsCard: View {
 
     /// Sorted by the time each row shows, not by the `@Query`'s `departureDate` — `TrainKey`
     /// normalises that to midnight, so runs saved for the same day tie and fall back to storage
-    /// order, which here would also decide which four make the cut.
+    /// order, which here would also decide which four make the cut. In the same order as the
+    /// widgets (`TrainSnapshot.listedBefore`).
     private var upcomingFavorites: [FavoriteTrain] {
         favorites.filter { end(of: $0) > .now }
-            .map { ($0, departure(of: $0)) }
-            .sorted { $0.1 < $1.1 }
+            .map { ($0, listing(of: $0)) }
+            .sorted { TrainSnapshot.listedBefore($0.1, $1.1) }
             .map(\.0)
     }
 
@@ -87,8 +88,8 @@ struct MapTrainsCard: View {
     /// searching the run up again. The card shows the same group as the sidebar, collapsed.
     private var pastFavorites: [FavoriteTrain] {
         favorites.filter { end(of: $0) <= .now }
-            .map { ($0, departure(of: $0)) }
-            .sorted { $0.1 > $1.1 }
+            .map { ($0, listing(of: $0)) }
+            .sorted { TrainSnapshot.listedBefore($1.1, $0.1) }
             .map(\.0)
     }
 
@@ -117,12 +118,12 @@ struct MapTrainsCard: View {
 
     /// Read from the same snapshot `FavoriteTrainRow` renders, so a trip segment sorts by its
     /// boarding stop and a freshly pinned run takes its place as soon as its journey is cached.
-    private func departure(of fav: FavoriteTrain) -> Date {
+    private func listing(of fav: FavoriteTrain) -> TrainSnapshot {
         var snapshot = TrainSnapshot(favorite: fav)
         if let journey = journeyStore.cached(fav.key) {
             snapshot.apply(journey)
         }
-        return snapshot.scheduledDeparture ?? fav.departureDate
+        return snapshot
     }
 
     /// Everything the user opened, saved or not. A saved run still belongs here — it is part of
