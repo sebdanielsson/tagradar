@@ -190,7 +190,11 @@ final class TrainMonitor {
 
     func trainRemoved(_ id: String) {
         alerts.forget(id)
-        Task { await activities.cancelScheduled(id) }
+        Task {
+            await activities.cancelScheduled(id)
+            // The slot it held goes to the next saved train.
+            await rescheduleLiveActivities()
+        }
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -217,8 +221,14 @@ final class TrainMonitor {
         guard UIApplication.shared.applicationState == .active else { return }
         // A muted train gets no alert of any kind, and the start would come with one.
         await activities.syncScheduled(saved, names: names, lead: settings.liveActivityLead, muted: alerts.mutedIDs)
-        for id in activities.scheduledIDs {
-            alerts.cancelReminder(id)
+        // Each train's reminder follows at once: withdrawn for a scheduled start, back for one
+        // that was dropped (the setting turned off, the train muted, its slot taken).
+        for snapshot in saved {
+            if activities.replacesReminder(snapshot.id) {
+                alerts.cancelReminder(snapshot.id)
+            } else if settings.alertsEnabled {
+                alerts.scheduleReminder(for: snapshot, names: names)
+            }
         }
     }
 

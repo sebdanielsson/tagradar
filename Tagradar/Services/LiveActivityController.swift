@@ -203,8 +203,8 @@ final class LiveActivityController {
             let stillWanted = lead != nil && !excluded.contains(trainID) && (train?.status == .scheduled || train?.status == nil)
                 && train != nil
             // Due within the minute: the plan only offers starts further ahead than that, but a
-            // start this close is left to happen.
-            if stillWanted, entry.start <= now.addingTimeInterval(60) {
+            // start this close is left to happen. (Not one whose start is unknown, which is replaced.)
+            if stillWanted, entry.start != .distantPast, entry.start <= now.addingTimeInterval(60) {
                 continue
             }
             if let start = wanted[trainID], let train, abs(start.timeIntervalSince(entry.start)) < 5 * 60,
@@ -215,7 +215,10 @@ final class LiveActivityController {
         }
         guard isAvailable else { return }
         for snapshot in saved where scheduled[snapshot.id] == nil {
-            guard let start = wanted[snapshot.id] else { continue }
+            // Asked again after the awaits above: Follow may have been tapped in the meantime, and
+            // a start scheduled for a followed train would add a second activity.
+            guard let start = wanted[snapshot.id], !followedIDs.contains(snapshot.id), !startedRuns.contains(snapshot.id)
+            else { continue }
             schedule(snapshot, names: names, at: start)
         }
     }
@@ -282,9 +285,11 @@ final class LiveActivityController {
     }
 
     /// Follows a scheduled activity the moment it starts, while the app happens to be running;
-    /// otherwise `reconcile` catches up on the next refresh.
+    /// otherwise `reconcile` catches up on the next refresh. Only one ActivityKit lists as pending:
+    /// for one it does not, the wait would end at once and `reconcile` would start it again, round
+    /// and round until the start time.
     private func watchPending(_ activityID: String) {
-        guard pendingObservers[activityID] == nil else { return }
+        guard pendingObservers[activityID] == nil, Self.activity(activityID)?.activityState == .pending else { return }
         pendingObservers[activityID] = Task {
             await Self.waitUntilNotPending(activityID)
             guard !Task.isCancelled else { return }
