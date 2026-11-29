@@ -128,4 +128,31 @@ struct LiveActivitySchedulingTests {
         bare.originSignature = "U"
         #expect(keeps(entry(startsIn: 75, track: "3"), bare, wanted: 60))
     }
+
+    @Test("Siri follows a train unless its activity would be gone before the train leaves")
+    func tooEarlyToFollow() {
+        #expect(LiveActivityController.isTooEarlyToFollow(train("1", departsIn: 9 * 60), now: now))
+        #expect(LiveActivityController.isTooEarlyToFollow(train("2", departsIn: 9 * 60, status: nil), now: now))
+        // A night train about to leave, however long its trip; one under way; one with no time.
+        var night = train("3", departsIn: 10)
+        night.scheduledArrival = now.addingTimeInterval(11 * hour)
+        #expect(!LiveActivityController.isTooEarlyToFollow(night, now: now))
+        night.status = .enRoute
+        #expect(!LiveActivityController.isTooEarlyToFollow(night, now: now))
+        #expect(!LiveActivityController.isTooEarlyToFollow(train("4", departsIn: nil), now: now))
+    }
+
+    @Test("Siri keeps a start before departure when following now would not last the trip")
+    func keepsScheduledStart() {
+        var long = train("1", departsIn: 3 * 60)
+        long.scheduledArrival = now.addingTimeInterval(9 * hour)
+        #expect(LiveActivityController.keepsScheduledStart(long, start: now.addingTimeInterval(2 * hour), now: now))
+        // No start to keep, or one already due.
+        #expect(!LiveActivityController.keepsScheduledStart(long, start: nil, now: now))
+        #expect(!LiveActivityController.keepsScheduledStart(long, start: now.addingTimeInterval(-60), now: now))
+        // Following now lasts the trip: followed now.
+        var short = train("2", departsIn: 3 * 60)
+        short.scheduledArrival = now.addingTimeInterval(5 * hour)
+        #expect(!LiveActivityController.keepsScheduledStart(short, start: now.addingTimeInterval(2 * hour), now: now))
+    }
 }

@@ -58,6 +58,11 @@ final class LiveActivityController {
     }
 
     @ObservationIgnored private var pendingObservers: [String: Task<Void, Never>] = [:]
+    /// Trains whose activity has push but whose token the server has not accepted yet: the only
+    /// ones worth waiting for (`awaitPushRegistration`). One this process requested with push, or a
+    /// start before departure requested with push that began while the app was not running; not one
+    /// adopted that the server accepted in an earlier launch, nor one refused push.
+    @ObservationIgnored private var awaitingToken: Set<String> = []
     /// Scheduled activities this controller is ending right now. `reconcile` leaves them alone:
     /// still pending but no longer recorded, they would otherwise look like a lost record.
     @ObservationIgnored private var endingIDs: Set<String> = []
@@ -72,6 +77,8 @@ final class LiveActivityController {
         /// means asking again, however little the time moves.
         var origin: String?
         var track: String?
+        /// Requested with push, so it gets a token once it starts. Nil in records from before.
+        var hasPush: Bool?
     }
 
     /// How long a state stays fresh before the system dims it, when there is no cadence to go by.
@@ -100,6 +107,7 @@ final class LiveActivityController {
         for (trainID, activityID) in activityIDs where !running.contains(activityID) {
             activityIDs[trainID] = nil
             tokens[trainID] = nil
+            awaitingToken.remove(trainID)
             followedIDs.remove(trainID)
             observers.removeValue(forKey: activityID)?.cancel()
             // The observer would have told the server through `stopped`; it is gone, so tell it here.
@@ -118,6 +126,12 @@ final class LiveActivityController {
             let trainID = activity.attributes.trainID
             followedIDs.insert(trainID)
             activityIDs[trainID] = activity.id
+            // A start before departure that began while the app was not running: its token has not
+            // been registered, so a Follow from Siri waits for it as for one it requests itself.
+            if let entry = scheduled[trainID], entry.activityID == activity.id, entry.hasPush == true,
+               !registrar.hasAccepted(activityID: activity.id) {
+                awaitingToken.insert(trainID)
+            }
             observe(activityID: activity.id, trainID: trainID)
         }
         let pending = all.filter { $0.activityState == .pending }
@@ -196,6 +210,9 @@ final class LiveActivityController {
         let activity: Activity<TrainActivityAttributes>
         do {
             activity = try Activity.request(attributes: attributes, content: content, pushType: registrar.isEnabled ? .token : nil)
+            if registrar.isEnabled {
+                awaitingToken.insert(snapshot.id)
+            }
         } catch where registrar.isEnabled {
             // No push entitlement (a free developer team, say): follow without the server.
             logger.error("Push-updated activity refused, following locally: \(error.localizedDescription, privacy: .public)")
@@ -315,6 +332,7 @@ final class LiveActivityController {
             sound: .default
         )
         let activity: Activity<TrainActivityAttributes>
+        var hasPush = registrar.isEnabled
         do {
             do {
                 activity = try Activity.request(
@@ -322,6 +340,7 @@ final class LiveActivityController {
                     style: .standard, alertConfiguration: alert, start: start
                 )
             } catch where registrar.isEnabled {
+                hasPush = false
                 logger.error("Push-updated scheduled activity refused, scheduling locally: \(error.localizedDescription, privacy: .public)")
                 activity = try Activity.request(
                     attributes: attributes, content: content, pushType: nil, style: .standard, alertConfiguration: alert, start: start
@@ -332,7 +351,7 @@ final class LiveActivityController {
             return
         }
         scheduled[snapshot.id] = ScheduledStart(
-            activityID: activity.id, start: start, origin: snapshot.originSignature, track: snapshot.originTrack
+            activityID: activity.id, start: start, origin: snapshot.originSignature, track: snapshot.originTrack, hasPush: hasPush
         )
         watchPending(activity.id)
         logger.info("Scheduled train \(snapshot.id, privacy: .public) for \(start, privacy: .public)")
@@ -390,6 +409,7 @@ final class LiveActivityController {
     private func stopped(_ trainID: String) async {
         followedIDs.remove(trainID)
         tokens[trainID] = nil
+        awaitingToken.remove(trainID)
         guard let activityID = activityIDs.removeValue(forKey: trainID) else { return }
         observers.removeValue(forKey: activityID)?.cancel()
         await registrar.unregister(activityID: activityID)
@@ -417,6 +437,7 @@ final class LiveActivityController {
         case let .token(token):
             tokens[trainID] = token
             await registerForPushes(trainID)
+            awaitingToken.remove(trainID)
         case .ended:
             await stopped(trainID)
         }
@@ -425,6 +446,20 @@ final class LiveActivityController {
     /// Re-sends a followed train's registration after its alert choice changed outside a refresh.
     func refreshPushRegistration(_ trainID: String) async {
         await registerForPushes(trainID)
+    }
+
+    /// Waits up to `limit` until the train's first push token has been registered with the push
+    /// server: an activity started while the app runs in the background only for Siri would
+    /// otherwise risk iOS suspending the app before then, leaving the activity without updates.
+    /// The token handler does the registering; this only keeps the app busy until it has.
+    func awaitPushRegistration(_ trainID: String, limit: Duration = .seconds(5)) async {
+        // Only for an activity in `awaitingToken`: any other has been registered already or will
+        // never get a token.
+        let deadline = ContinuousClock.now.advanced(by: limit)
+        // A cancelled sleep returns at once, so a cancelled intent stops here rather than spin.
+        while awaitingToken.contains(trainID), activityIDs[trainID] != nil, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
     }
 
     private func registerForPushes(_ trainID: String) async {

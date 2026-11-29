@@ -205,6 +205,62 @@ final class TrainMonitor {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    // MARK: Siri
+
+    /// The next saved train that is not over, freshly loaded: what Siri is asked about. In the same
+    /// order as the saved list and the widgets, so "my next train" is the one they show first. Judged
+    /// on the cached journey first, so a train running late is not taken for over, then on the fresh
+    /// one, so a train that has just arrived gives way to the one after it.
+    func nextSavedTrain() async -> TrainSnapshot? {
+        let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
+        let candidates = Self.siriCandidates(favorites.map { favorite in
+            var snapshot = TrainSnapshot(favorite: favorite)
+            guard let journey = journeys.cached(favorite.key) else { return (snapshot, false) }
+            snapshot.apply(journey)
+            return (snapshot, true)
+        })
+        // A few at most, within one short deadline: Siri is waiting, perhaps on a weak connection
+        // in a car. Past it, a candidate is judged on what is already known.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(6))
+        for var candidate in candidates.prefix(3) {
+            if let journey = await freshJourney(candidate.key, before: deadline) {
+                candidate.apply(journey)
+            }
+            if !candidate.isOver {
+                return candidate
+            }
+        }
+        // All three were over (runs that ended within the window on a cold launch): the next one
+        // still ahead by what is known, rather than no train at all.
+        return candidates.dropFirst(3).first { !$0.isOver }
+    }
+
+    /// The run's journey loaded afresh, or nil once `deadline` has passed (or it fails to load).
+    private func freshJourney(_ key: TrainKey, before deadline: ContinuousClock.Instant) async -> TrainJourney? {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { return nil }
+        let journeys = journeys
+        // Past the deadline the load carries on and still fills the cache for next time.
+        return await withTimeout(remaining) { try? await journeys.load(key, force: true) }
+    }
+
+    /// The saved trains worth asking about, in listing order: those not over by their cached journey,
+    /// and, for those with nothing cached (Siri often launches the app just for this), those within
+    /// the generous current-run window, since the timetable is all there is to go by and the fresh
+    /// load decides.
+    nonisolated static func siriCandidates(_ trains: [(snapshot: TrainSnapshot, hasJourney: Bool)]) -> [TrainSnapshot] {
+        trains.compactMap { train in
+            if train.hasJourney {
+                return train.snapshot.isOver ? nil : train.snapshot
+            }
+            let current = TrainSnapshot.isCurrentRun(
+                departureDate: train.snapshot.departureDate, scheduledArrival: train.snapshot.scheduledArrival
+            )
+            return current ? train.snapshot : nil
+        }
+        .sorted(by: TrainSnapshot.listedBefore)
+    }
+
     // MARK: Starting before departure
 
     /// Brings the scheduled Live Activities in line with the saved trains and the setting, from what
@@ -254,7 +310,7 @@ final class TrainMonitor {
         }
     }
 
-    private var currentNames: StationNames {
+    var currentNames: StationNames {
         stations.isLoaded ? StationNames(stations: stations.stationsBySignature) : StationNames.loadCached()
     }
 }
