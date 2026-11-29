@@ -141,9 +141,11 @@ final class TrainMonitor {
         var saved: [TrainSnapshot] = []
         for var snapshot in snapshots {
             guard !Task.isCancelled else { return }
+            var fetched = false
             if let journey = try? await journeys.load(snapshot.key, force: true) {
                 snapshot.apply(journey)
                 byID[snapshot.id]?.update(from: journey)
+                fetched = true
             }
             // Asked before the update: an update that ends the activity also ends the server's part.
             var remote = activities.serverSendsAlerts(for: snapshot.id)
@@ -153,7 +155,9 @@ final class TrainMonitor {
                 remote = false
                 alerts.takeOver(snapshot.id)
             }
-            if byID[snapshot.id] != nil {
+            // Only a fresh journey counts as refreshed: one that failed to load would replace the
+            // cached journey with bare timetable data and churn a scheduled start.
+            if byID[snapshot.id] != nil, fetched {
                 saved.append(snapshot)
             }
             if byID[snapshot.id] != nil, alertsOn {
@@ -222,12 +226,17 @@ final class TrainMonitor {
     }
 
     /// Starts saved trains' Live Activities by themselves before they leave, when the user asked for
-    /// that. Only in the foreground, the one place ActivityKit takes a request: a background pass
-    /// leaves the scheduled ones as they are, and iOS starts them on time all the same.
+    /// that. Requests only in the foreground, the one place ActivityKit takes them; iOS starts the
+    /// scheduled ones on time all the same.
     private func scheduleLiveActivities(_ saved: [TrainSnapshot], names: StationNames) async {
-        guard UIApplication.shared.applicationState == .active else { return }
-        // A muted train gets no alert of any kind, and the start would come with one.
-        await activities.syncScheduled(saved, names: names, lead: settings.liveActivityLead, muted: alerts.mutedIDs)
+        // New starts only from the foreground, where ActivityKit takes them; a background pass
+        // still drops the ones that no longer apply (the train canceled or under way, unsaved,
+        // muted), since ending an activity is allowed there. A muted train gets no alert of any
+        // kind, and the start would come with one.
+        await activities.syncScheduled(
+            saved, names: names, lead: settings.liveActivityLead, muted: alerts.mutedIDs,
+            canRequest: UIApplication.shared.applicationState == .active
+        )
         // Each train's reminder follows at once: withdrawn for a scheduled start, back for one
         // that was dropped (the setting turned off, the train muted, its slot taken).
         for snapshot in saved where settings.alertsEnabled || activities.replacesReminder(snapshot.id) {

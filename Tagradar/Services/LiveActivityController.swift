@@ -213,20 +213,40 @@ final class LiveActivityController {
     /// takes requests from nowhere else. A pending start that has moved by less than five minutes is
     /// left alone, because rescheduling means ending it and asking again.
     func syncScheduled(
-        _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], now: Date = .now
+        _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], canRequest: Bool = true,
+        now: Date = .now
     ) async {
         // One at a time, in the order asked: a call that waited on a cancel would otherwise act on
         // its old plan after a newer one (a setting just turned off, a train just muted).
         let previous = syncInProgress
         let sync = Task {
             await previous?.value
-            await self.performSync(saved, names: names, lead: lead, muted: muted, now: now)
+            if canRequest {
+                await self.performSync(saved, names: names, lead: lead, muted: muted, now: now)
+            } else {
+                await self.dropInapplicable(saved, lead: lead, muted: muted)
+            }
         }
         syncInProgress = sync
         await sync.value
     }
 
     @ObservationIgnored private var syncInProgress: Task<Void, Never>?
+
+    /// The background's share of a sync, where nothing new can be requested: ends the scheduled
+    /// starts whose train no longer qualifies at all, and leaves the rest, even ones that moved,
+    /// since a replacement could not be asked for.
+    private func dropInapplicable(_ saved: [TrainSnapshot], lead: TimeInterval?, muted: Set<String>) async {
+        reconcile()
+        let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for trainID in scheduled.keys {
+            let qualifies = lead != nil && !muted.contains(trainID) && !isMuted(trainID)
+                && byID[trainID].map { $0.status == .scheduled || $0.status == nil } == true
+            if !qualifies {
+                await cancelScheduled(trainID)
+            }
+        }
+    }
 
     private func performSync(
         _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String>, now: Date
