@@ -40,4 +40,13 @@ struct TimeToSpareTests {
         #expect(spare.renewal == now.addingTimeInterval(12 * 60))
         #expect(spare.tooLate == spare.leaveBy.addingTimeInterval(2 * 60))
     }
+
+    @Test("The train view redraws now, then at leave by and too late, only while they are ahead")
+    func redraws() {
+        let spare = TimeToSpare(drive: 18 * 60, departure: now.addingTimeInterval(40 * 60), estimatedAt: now)
+        #expect(spare.redraws(from: now) == [now, spare.leaveBy, spare.tooLate])
+        let late = spare.leaveBy.addingTimeInterval(60)
+        #expect(spare.redraws(from: late) == [late, spare.tooLate])
+        #expect(spare.redraws(from: spare.tooLate) == [spare.tooLate])
+    }
 }

@@ -75,9 +75,7 @@ struct TrainDetailView: View {
                     }
                     if let spare {
                         Section {
-                            // Redrawn at the "leave by" moment, so it turns into "leave now" on time.
-                            // Now first, so the first drawing is not taken for the "leave by" moment.
-                            TimelineView(.explicit([Date.now, spare.leaveBy])) { context in
+                            TimelineView(.explicit(spare.redraws(from: .now))) { context in
                                 DriveLine(spare: spare, now: context.date)
                                     .font(.body)
                             }

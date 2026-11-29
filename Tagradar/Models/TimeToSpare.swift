@@ -45,6 +45,12 @@ struct TimeToSpare: Hashable, Sendable {
         now < expires
     }
 
+    /// When to draw the line it is shown as, from `now` on: now, so the first drawing is not taken
+    /// for a later moment, then when "leave by" turns into "leave now", and that into "too late by car".
+    func redraws(from now: Date) -> [Date] {
+        [now] + [leaveBy, tooLate].filter { $0 > now }
+    }
+
     /// Whether a train leaving at `departure` is worth estimating the drive for at `now`: soon, but
     /// not so soon that the user must already be at the station.
     static func isWorthEstimating(departure: Date?, now: Date) -> Bool {
