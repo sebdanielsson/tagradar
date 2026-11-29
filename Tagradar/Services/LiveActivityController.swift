@@ -58,6 +58,8 @@ final class LiveActivityController {
     }
 
     @ObservationIgnored private var pendingObservers: [String: Task<Void, Never>] = [:]
+    /// Followed trains whose activity was refused push and started without it (no entitlement).
+    @ObservationIgnored private var withoutPush: Set<String> = []
     /// Scheduled activities this controller is ending right now. `reconcile` leaves them alone:
     /// still pending but no longer recorded, they would otherwise look like a lost record.
     @ObservationIgnored private var endingIDs: Set<String> = []
@@ -196,10 +198,12 @@ final class LiveActivityController {
         let activity: Activity<TrainActivityAttributes>
         do {
             activity = try Activity.request(attributes: attributes, content: content, pushType: registrar.isEnabled ? .token : nil)
+            withoutPush.remove(snapshot.id)
         } catch where registrar.isEnabled {
             // No push entitlement (a free developer team, say): follow without the server.
             logger.error("Push-updated activity refused, following locally: \(error.localizedDescription, privacy: .public)")
             activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+            withoutPush.insert(snapshot.id)
         }
         followedIDs.insert(snapshot.id)
         startedRuns.insert(snapshot.id)
@@ -390,6 +394,7 @@ final class LiveActivityController {
     private func stopped(_ trainID: String) async {
         followedIDs.remove(trainID)
         tokens[trainID] = nil
+        withoutPush.remove(trainID)
         guard let activityID = activityIDs.removeValue(forKey: trainID) else { return }
         observers.removeValue(forKey: activityID)?.cancel()
         await registrar.unregister(activityID: activityID)
@@ -431,7 +436,8 @@ final class LiveActivityController {
     /// activity started while the app runs in the background only for Siri would otherwise risk
     /// iOS suspending the app before the token arrives, leaving the activity without updates.
     func awaitPushRegistration(_ trainID: String, limit: Duration = .seconds(5)) async {
-        guard registrar.isEnabled else { return }
+        // An activity that had to start without push gets no token to wait for.
+        guard registrar.isEnabled, !withoutPush.contains(trainID) else { return }
         let deadline = ContinuousClock.now.advanced(by: limit)
         while tokens[trainID] == nil, activityIDs[trainID] != nil, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(200))
