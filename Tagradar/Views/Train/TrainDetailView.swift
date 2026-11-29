@@ -230,7 +230,10 @@ struct TrainDetailView: View {
             await autoRefresh()
         }
         // Its own task, so a slow location fix or Maps request never holds up the train's refresh.
-        .task(id: effectiveKey?.id) {
+        // Restarted when the journey arrives (or is saved), so the first estimate does not wait for
+        // the next minute, and never run on another train's journey (the iPad inspector reuses
+        // this view when the selection changes).
+        .task(id: "\(effectiveKey?.id ?? "")|\(journey?.key.id ?? "")|\(favorite != nil)") {
             spare = nil
             while !Task.isCancelled {
                 await estimateDrive()
@@ -304,7 +307,7 @@ struct TrainDetailView: View {
     /// user has let the app use their location (this never asks). Maps is asked again only once the
     /// estimate is stale; a departure that moves in between just moves the "leave by" time.
     private func estimateDrive() async {
-        guard let favorite, let journey, deps.location.isAuthorized else {
+        guard let favorite, let journey, journey.key.id == effectiveKey?.id, deps.location.isAuthorized else {
             spare = nil
             return
         }
