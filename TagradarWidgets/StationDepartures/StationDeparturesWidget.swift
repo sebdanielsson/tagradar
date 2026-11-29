@@ -17,8 +17,8 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
     /// The departure has been reported: the train is gone, whatever its last estimate said.
     let departed: Bool
     let delay: TimeInterval?
-    /// When the train reaches the widget's destination, if one is set: the estimate when there is
-    /// one, otherwise the timetable.
+    /// When the train reaches the widget's destination, if one is set: its best known time (actual,
+    /// then estimate, then timetable), or nil when that arrival is canceled.
     let arrival: Date?
 
     init(_ row: TrainAnnouncement, names: StationNames, arrival: TrainAnnouncement? = nil) {
@@ -28,7 +28,7 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         scheduledDeparture = row.scheduledDepartureDateTime
         // The actual time first, as `bestKnownTime` has it: an estimate can outlive the departure.
         expected = row.timeAtLocation ?? row.estimatedTimeAtLocation
-        departed = row.timeAtLocation != nil
+        departed = row.hasDeparted
         let targets = (row.toLocation ?? []).sorted { ($0.order ?? 0) < ($1.order ?? 0) }
         destination = targets.map { names.shortName($0.locationName) }.joined(separator: " / ")
         product = row.displayProduct
@@ -37,11 +37,10 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         canceled = row.isCanceled || (arrival?.isCanceled ?? false)
         delay = row.delay
         // None for an arrival that is canceled: the row says "Canceled", not when it would have come.
-        self.arrival = arrival
-            .flatMap { $0.isCanceled ? nil : ($0.timeAtLocation ?? $0.estimatedTimeAtLocation ?? $0.advertisedTimeAtLocation) }
+        self.arrival = arrival.flatMap { $0.isCanceled ? nil : $0.bestKnownTime }
     }
 
-    /// When the train leaves: the estimate when there is one, otherwise the timetable.
+    /// When the train leaves: the actual or estimated time when there is one, otherwise the timetable.
     var departure: Date? {
         expected ?? planned
     }
@@ -75,19 +74,21 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
         await entry(for: configuration)
     }
 
-    func timeline(for configuration: StationDeparturesConfigurationIntent, in _: Context) async -> Timeline<StationDeparturesEntry> {
+    func timeline(for configuration: StationDeparturesConfigurationIntent, in context: Context) async -> Timeline<StationDeparturesEntry> {
         let entry = await entry(for: configuration)
         let interval: TimeInterval = if case .board = entry.content {
             10 * 60
         } else {
             30 * 60
         }
-        return Timeline(entries: Self.entries(from: entry), policy: .after(.now.addingTimeInterval(interval)))
+        // Only the small size reads the entry's date; the boards would draw every extra entry alike.
+        let entries = context.family == .systemSmall ? Self.entries(from: entry) : [entry]
+        return Timeline(entries: entries, policy: .after(.now.addingTimeInterval(interval)))
     }
 
     /// The entry now and again as each of the next hour's trains leaves, so the small widget's
     /// countdown moves on to the following train on time rather than at the next reload, which
-    /// WidgetKit may put off. The larger boards draw these entries the same as the first.
+    /// WidgetKit may put off.
     static func entries(from entry: StationDeparturesEntry) -> [StationDeparturesEntry] {
         guard case let .board(_, _, _, departures) = entry.content else { return [entry] }
         let horizon = entry.date.addingTimeInterval(3600)
