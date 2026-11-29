@@ -10,6 +10,10 @@ struct TimeToSpare: Hashable, Sendable {
     static let freshFor: TimeInterval = 15 * 60
     /// Further ahead than this, the drive is not worth asking about yet.
     static let horizon: TimeInterval = 3 * 3600
+    /// How long before it expires an estimate is renewed, so the line is replaced, not gone a while.
+    static let renewalLead: TimeInterval = 3 * 60
+    /// How long past "leave by" it still says "leave now"; after that the train can't be made by car.
+    static let leaveNowGrace: TimeInterval = 2 * 60
 
     var drive: TimeInterval
     var departure: Date
@@ -25,6 +29,16 @@ struct TimeToSpare: Hashable, Sendable {
     /// When the estimate stops being shown.
     var expires: Date {
         estimatedAt.addingTimeInterval(Self.freshFor)
+    }
+
+    /// When to ask for a new estimate.
+    var renewal: Date {
+        expires.addingTimeInterval(-Self.renewalLead)
+    }
+
+    /// From when "leave now" is too late: the train can't be made by car any more.
+    var tooLate: Date {
+        leaveBy.addingTimeInterval(Self.leaveNowGrace)
     }
 
     func isFresh(at now: Date) -> Bool {

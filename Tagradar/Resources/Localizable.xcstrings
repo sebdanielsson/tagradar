@@ -130,6 +130,16 @@
         }
       }
     },
+    "%lld min drive · too late by car": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min bilresa · hinns inte med bil"
+          }
+        }
+      }
+    },
     "%lld minutes late": {
       "localizations": {
         "en": {

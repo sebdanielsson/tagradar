@@ -324,7 +324,7 @@ struct TrainDetailView: View {
             current.departure = departure
             spare = current
             // Kept as it is until a few minutes before it expires, then renewed in place.
-            if current.isFresh(at: .now.addingTimeInterval(3 * 60)) {
+            if Date.now < current.renewal {
                 return
             }
         } else {

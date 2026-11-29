@@ -33,4 +33,11 @@ struct TimeToSpareTests {
         #expect(TimeToSpare.isWorthDriving(distance: 8000))
         #expect(!TimeToSpare.isWorthDriving(distance: 400_000))
     }
+
+    @Test("Renewed a few minutes before it expires; too late by car a couple of minutes past leave by")
+    func moments() {
+        let spare = TimeToSpare(drive: 18 * 60, departure: now.addingTimeInterval(40 * 60), estimatedAt: now)
+        #expect(spare.renewal == now.addingTimeInterval(12 * 60))
+        #expect(spare.tooLate == spare.leaveBy.addingTimeInterval(2 * 60))
+    }
 }

@@ -32,7 +32,7 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         let entry = await entry(for: configuration, refreshJourney: true, estimateDrive: context.family == .systemSmall)
         // A drive estimate is shown for a quarter of an hour: ask for the next reload by then, so the
         // line is renewed rather than gone until a reload that may be much later.
-        let reload = min(Self.nextRefresh(for: entry), entry.spare?.expires ?? .distantFuture)
+        let reload = min(Self.nextRefresh(for: entry), entry.spare?.renewal ?? .distantFuture)
         return Timeline(entries: Self.entries(from: entry), policy: .after(reload))
     }
 
@@ -49,7 +49,7 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         }
         // The drive line turns to "leave now", and later goes, at its own moments.
         if let spare = entry.spare {
-            moments += [spare.leaveBy, spare.expires]
+            moments += [spare.leaveBy, spare.tooLate, spare.expires]
         }
         let later = Set(moments.filter { $0 > entry.date }).sorted()
         return [entry] + later.map { SavedTrainEntry(date: $0, content: entry.content, names: entry.names, spare: entry.spare) }
