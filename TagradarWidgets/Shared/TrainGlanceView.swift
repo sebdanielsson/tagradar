@@ -1,13 +1,17 @@
 import SwiftUI
 
-/// `TrainGlance` drawn for arm's length: the CarPlay Dashboard and the Apple Watch Smart Stack, the
-/// Live Activity's small family. Three lines, the middle one the biggest: how long until the train
-/// leaves (or arrives), in the delay's colour. Nothing to tap — CarPlay ignores taps on Live
-/// Activities — and minutes rather than a ticking seconds counter, which only distracts a driver.
+/// `TrainGlance` drawn for arm's length: the Live Activity's small family (the CarPlay Dashboard, the
+/// Apple Watch Smart Stack) and the small saved-train widget in CarPlay and StandBy. Three lines, the
+/// middle one the biggest: how long until the train leaves (or arrives), in the delay's colour.
+/// Nothing to tap — CarPlay cannot open the app from either — and minutes rather than a ticking
+/// seconds counter, which only distracts a driver.
 struct TrainGlanceView: View {
     let glance: TrainGlance
     /// Updates have stopped arriving: the countdown is dimmed and the footer says how old it is.
     var isStale = false
+    /// When the view is drawn: a widget's entry date, or now for a Live Activity. Read once, so the
+    /// countdown's range cannot start after the target the check before it passed.
+    var now: Date = .now
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -42,20 +46,13 @@ struct TrainGlanceView: View {
     private var hero: some View {
         switch glance.phase {
         case .departure, .arrival:
-            // Read once: the range below must not start after the target the check just passed.
-            let now = Date.now
-            if glance.isCountingDown(at: now), let target = glance.target {
-                // Kept current by the system with no update or timeline; see `countdownFormat`.
-                Text(.currentDate, format: TrainGlance.countdownFormat(from: now, to: target))
-                    .foregroundStyle(heroColor)
-            } else if glance.target != nil {
-                Text(glance.phase == .departure ? "Departing now" : "Arriving now")
-                    .foregroundStyle(heroColor)
-            } else {
-                // No time at all, not even the timetable's: nothing to say it is leaving now.
-                Text(verbatim: "–")
-                    .foregroundStyle(.secondary)
-            }
+            Countdown(
+                target: glance.target,
+                delay: glance.delay,
+                past: glance.phase == .departure ? "Departing now" : "Arriving now",
+                isStale: isStale,
+                now: now
+            )
         case .arrived:
             Text("Arrived").foregroundStyle(.green)
         case .canceled:
@@ -82,12 +79,37 @@ struct TrainGlanceView: View {
         .font(.caption)
         .lineLimit(1)
     }
+}
 
-    /// Plain while on time, so colour means something: orange or red once the train is late. Dimmed
-    /// when stale, since the estimate it counts towards may have moved.
-    private var heroColor: Color {
+/// The time left until `target`, kept current by the system with no update or timeline; see
+/// `TrainGlance.countdownFormat`. A view cannot redraw by itself when the moment comes, so a target
+/// already gone by when it is drawn reads `past` instead, and no target at all reads a dash. Plain
+/// while on time, so colour means something: orange or red once the train is late; dimmed when
+/// stale, since the estimate it counts towards may have moved.
+struct Countdown: View {
+    let target: Date?
+    let delay: TimeInterval?
+    let past: LocalizedStringKey
+    var isStale = false
+    var now: Date = .now
+
+    var body: some View {
+        if let target, target > now {
+            Text(.currentDate, format: TrainGlance.countdownFormat(from: now, to: target))
+                .foregroundStyle(color)
+        } else if target != nil {
+            Text(past)
+                .foregroundStyle(color)
+        } else {
+            // No time at all, not even the timetable's: nothing to say it is leaving now.
+            Text(verbatim: "–")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var color: Color {
         guard !isStale else { return .secondary }
-        let severity = DelaySeverity.of(delay: glance.delay, canceled: false)
+        let severity = DelaySeverity.of(delay: delay, canceled: false)
         return severity == .onTime || severity == .unknown ? .primary : severity.color
     }
 }

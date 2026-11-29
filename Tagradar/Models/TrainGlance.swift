@@ -88,6 +88,51 @@ extension TrainGlance {
         }
     }
 
+    /// The glance for a saved train in a widget. Short station names: a small widget has less room
+    /// than the Dashboard tile.
+    init(snapshot: TrainSnapshot, names: StationNames) {
+        ident = snapshot.ident
+        updatedAt = snapshot.updatedAt
+        switch snapshot.status {
+        case .scheduled, nil:
+            phase = .departure
+            station = names.shortName(snapshot.originSignature)
+            planned = snapshot.scheduledDeparture
+            expected = snapshot.expectedDeparture
+            track = snapshot.originTrack
+        case .enRoute:
+            phase = .arrival
+            station = names.shortName(snapshot.destinationSignature)
+            planned = snapshot.scheduledArrival
+            expected = snapshot.expectedArrival
+            track = Self.arrivalTrack(snapshot)
+        case .arrived:
+            phase = .arrived
+            station = names.shortName(snapshot.destinationSignature)
+            planned = snapshot.scheduledArrival
+            expected = snapshot.expectedArrival
+            track = nil
+        case .canceled:
+            // Called off after boarding (the alighting stop is canceled): what is lost is the arrival.
+            let boarded = snapshot.progress > 0
+            phase = .canceled
+            station = names.shortName(boarded ? snapshot.destinationSignature : snapshot.originSignature)
+            planned = boarded ? snapshot.scheduledArrival : snapshot.scheduledDeparture
+            expected = nil
+            track = nil
+        }
+    }
+
+    /// The alighting stop's platform: the next stop's when that is where the trip ends, otherwise
+    /// the matching upcoming stop's, if it is among the few the snapshot keeps.
+    private static func arrivalTrack(_ snapshot: TrainSnapshot) -> String? {
+        guard let destination = snapshot.destinationSignature else { return nil }
+        if snapshot.nextStopSignature == destination {
+            return snapshot.nextStopTrack
+        }
+        return snapshot.upcomingStops.last { $0.signature == destination }?.track
+    }
+
     /// The alighting stop's platform, when the state can tell. `upcoming` lists the stops after the
     /// next one, at most `upcomingLimit` of them: when it is empty the next stop is where the trip
     /// ends, and when it is shorter than that its last entry is. A full list may stop short of the end.

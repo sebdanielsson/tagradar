@@ -15,8 +15,11 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
     let track: String?
     let canceled: Bool
     let delay: TimeInterval?
+    /// When the train reaches the widget's destination, if one is set: the estimate when there is
+    /// one, otherwise the timetable.
+    let arrival: Date?
 
-    init(_ row: TrainAnnouncement, names: StationNames) {
+    init(_ row: TrainAnnouncement, names: StationNames, arrival: TrainAnnouncement? = nil) {
         id = row.activityId
         ident = row.advertisedTrainIdent ?? "–"
         planned = row.advertisedTimeAtLocation
@@ -28,6 +31,12 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
         track = row.announcedTrack
         canceled = row.isCanceled
         delay = row.delay
+        self.arrival = arrival.flatMap { $0.estimatedTimeAtLocation ?? $0.timeAtLocation ?? $0.advertisedTimeAtLocation }
+    }
+
+    /// When the train leaves: the estimate when there is one, otherwise the timetable.
+    var departure: Date? {
+        expected ?? planned
     }
 
     var deepLink: URL? {
@@ -38,7 +47,8 @@ struct DepartureItem: Hashable, Sendable, Identifiable {
 
 struct StationDeparturesEntry: TimelineEntry {
     enum Content {
-        case board(station: String, signature: String, departures: [DepartureItem])
+        /// `destination` names the station the board is filtered to, if any.
+        case board(station: String, signature: String, destination: String?, departures: [DepartureItem])
         case noStation
         case noAPIKey
         case failed
@@ -65,7 +75,17 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
         } else {
             30 * 60
         }
-        return Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(interval)))
+        return Timeline(entries: Self.entries(from: entry), policy: .after(.now.addingTimeInterval(interval)))
+    }
+
+    /// The entry now and again as each of the next hour's trains leaves, so the small widget's
+    /// countdown moves on to the following train on time rather than at the next reload, which
+    /// WidgetKit may put off. The larger boards draw these entries the same as the first.
+    static func entries(from entry: StationDeparturesEntry) -> [StationDeparturesEntry] {
+        guard case let .board(_, _, _, departures) = entry.content else { return [entry] }
+        let horizon = entry.date.addingTimeInterval(3600)
+        let moments = Set(departures.compactMap(\.departure).filter { $0 > entry.date && $0 <= horizon })
+        return [entry] + moments.sorted().map { StationDeparturesEntry(date: $0, content: entry.content) }
     }
 
     private func entry(for configuration: StationDeparturesConfigurationIntent) async -> StationDeparturesEntry {
@@ -76,14 +96,45 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
         guard let signature else { return StationDeparturesEntry(date: .now, content: .noStation) }
         guard let client else { return StationDeparturesEntry(date: .now, content: .noAPIKey) }
         let stationName = configuration.station?.name ?? names.name(signature)
+        // The same station as both ends would filter out every train; it means no filter.
+        let destination = configuration.destination.flatMap { $0.id == signature ? nil : $0 }
         do {
-            let rows = try await TrainService(client: client)
-                .departures(from: signature, start: .now.addingTimeInterval(-2 * 60), hours: 6, limit: 30)
-            let items = rows.map { DepartureItem($0, names: names) }
-            return StationDeparturesEntry(date: .now, content: .board(station: stationName, signature: signature, departures: items))
+            let service = TrainService(client: client)
+            let start = Date.now.addingTimeInterval(-2 * 60)
+            let items: [DepartureItem]
+            if let destination {
+                items = try await Self.departures(from: signature, to: destination.id, start: start, service: service, names: names)
+            } else {
+                let rows = try await service.departures(from: signature, start: start, hours: 6, limit: 30)
+                items = rows.map { DepartureItem($0, names: names) }
+            }
+            return StationDeparturesEntry(
+                date: .now,
+                content: .board(station: stationName, signature: signature, destination: destination?.name, departures: items)
+            )
         } catch {
             return StationDeparturesEntry(date: .now, content: .failed)
         }
+    }
+
+    /// Departures that call at `destination` later on, each with its arrival there. Trafikverket
+    /// cannot filter by a later stop, and `ViaToLocation` only names the few stations a platform
+    /// sign shows, so the board is matched against the destination's arrivals over the same hours:
+    /// the same run (number and day) arriving there after it leaves here.
+    private static func departures(
+        from origin: String, to destination: String, start: Date, service: TrainService, names: StationNames
+    ) async throws -> [DepartureItem] {
+        async let departing = service.departures(from: origin, start: start, hours: 6, limit: 100)
+        async let arriving = service.arrivals(to: destination, start: start, hours: 8, limit: 300)
+        let (rows, arrivalRows) = try await (departing, arriving)
+        let arrivals = Dictionary(arrivalRows.map { ($0.key.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let matched = rows.compactMap { row -> DepartureItem? in
+            guard let arrival = arrivals[row.key.id],
+                  let arrives = arrival.advertisedTimeAtLocation, let leaves = row.advertisedTimeAtLocation, arrives > leaves
+            else { return nil }
+            return DepartureItem(row, names: names, arrival: arrival)
+        }
+        return Array(matched.prefix(30))
     }
 }
 
@@ -99,7 +150,7 @@ struct StationDeparturesWidget: Widget {
         }
         .configurationDisplayName("Departures")
         .description("The next departures from a station of your choice.")
-        .supportedFamilies([.systemMedium, .systemLarge, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
     }
 }
 
@@ -109,11 +160,16 @@ struct StationDeparturesView: View {
 
     var body: some View {
         switch entry.content {
-        case let .board(station, signature, departures):
-            board(station: station, signature: signature, departures: departures)
-                .widgetURL(URL(string: "tagradar://station/\(signature)"))
+        case let .board(station, signature, destination, departures):
+            if family == .systemSmall {
+                small(station: station, destination: destination, departures: departures)
+                    .widgetURL(URL(string: "tagradar://station/\(signature)"))
+            } else {
+                board(station: station, signature: signature, destination: destination, departures: departures)
+                    .widgetURL(URL(string: "tagradar://station/\(signature)"))
+            }
         case .placeholder:
-            board(station: "Stockholm Central", signature: nil, departures: [])
+            board(station: "Stockholm Central", signature: nil, destination: nil, departures: [])
                 .redacted(reason: .placeholder)
         case .noStation:
             message("No station chosen", detail: "Edit the widget to pick a station, or star one in Tågradar.", icon: "building.columns")
@@ -133,14 +189,14 @@ struct StationDeparturesView: View {
     }
 
     @ViewBuilder
-    private func board(station: String, signature: String?, departures: [DepartureItem]) -> some View {
+    private func board(station: String, signature: String?, destination: String?, departures: [DepartureItem]) -> some View {
         let rows = Array(departures.filter { !$0.canceled || family != .accessoryRectangular }.prefix(rowLimit))
         VStack(alignment: .leading, spacing: family == .accessoryRectangular ? 0 : 6) {
             HStack(spacing: 6) {
                 if family != .accessoryRectangular {
                     Image(systemName: "building.columns.fill").foregroundStyle(.tint)
                 }
-                Text(station).font(family == .accessoryRectangular ? .headline : .headline).lineLimit(1)
+                Text(Self.title(station: station, destination: destination)).font(.headline).lineLimit(1)
                 Spacer()
                 if family != .accessoryRectangular {
                     Text("Departures").font(.caption).foregroundStyle(.secondary)
@@ -177,7 +233,7 @@ struct StationDeparturesView: View {
                     .frame(minWidth: 44, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.destination).font(.subheadline).lineLimit(1)
-                    Text([item.product, item.ident].compactMap(\.self).joined(separator: " "))
+                    Text(Self.trainLine(item))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -190,6 +246,76 @@ struct StationDeparturesView: View {
                 }
             }
         }
+    }
+
+    /// The next train as a countdown, for the small size — the one CarPlay shows — and the two after
+    /// it. Read against the entry's date, which moves on as each train leaves.
+    private func small(station: String, destination: String?, departures: [DepartureItem]) -> some View {
+        let upcoming = departures.filter { ($0.departure ?? .distantPast) > entry.date }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: "building.columns.fill").foregroundStyle(.tint)
+                Text(Self.title(station: station, destination: destination)).fontWeight(.semibold)
+            }
+            .font(.caption)
+            .lineLimit(1)
+            if let next = upcoming.first {
+                Group {
+                    if next.canceled {
+                        Text("Canceled").foregroundStyle(.red)
+                    } else {
+                        Countdown(target: next.departure, delay: next.delay, past: "Departing now", now: entry.date)
+                    }
+                }
+                .font(.title2.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                HStack(spacing: 4) {
+                    TimePair(planned: next.planned, expected: next.expected, canceled: next.canceled, font: .caption)
+                    Text(Self.detail(next, filtered: destination != nil)).foregroundStyle(.secondary)
+                    Spacer(minLength: 2)
+                    TrackChip(track: next.track, compact: true)
+                }
+                .font(.caption)
+                .lineLimit(1)
+                // Canceled trains are left out here: "then 08:34" has to be a train that runs.
+                let later = upcoming.dropFirst().filter { !$0.canceled }.prefix(2).compactMap(\.departure)
+                if !later.isEmpty {
+                    Text("Then \(later.map(Format.clock).joined(separator: " · "))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            } else {
+                Spacer(minLength: 0)
+                Text("No departures in the next six hours.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Uppsala C → Stockholm C" for a filtered board, the station alone otherwise.
+    private static func title(station: String, destination: String?) -> String {
+        destination.map { "\(station) → \($0)" } ?? station
+    }
+
+    /// Where the train is going, or, on a board filtered to a destination, when it gets there: its
+    /// final stop is not the one the user asked about.
+    private static func detail(_ item: DepartureItem, filtered: Bool) -> String {
+        if filtered, let arrival = item.arrival {
+            return String(localized: "Arrives \(Format.clock(arrival))")
+        }
+        return item.destination
+    }
+
+    /// "SJ Regional 837", with the arrival at the destination on a filtered board.
+    private static func trainLine(_ item: DepartureItem) -> String {
+        let train = [item.product, item.ident].compactMap(\.self).joined(separator: " ")
+        guard let arrival = item.arrival else { return train }
+        return "\(train) · \(String(localized: "Arrives \(Format.clock(arrival))"))"
     }
 
     private func accessoryRow(_ item: DepartureItem) -> some View {

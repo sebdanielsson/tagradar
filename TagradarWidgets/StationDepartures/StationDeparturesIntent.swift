@@ -8,6 +8,10 @@ struct StationDeparturesConfigurationIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Station", description: "Leave empty to use your first favorite station.")
     var station: StationEntity?
+
+    /// Only trains that call here after the station: a commuter's "Uppsala C → Stockholm C".
+    @Parameter(title: "Destination", description: "Only trains that stop there later. Leave empty for all departures.")
+    var destination: StationEntity?
 }
 
 struct StationEntity: AppEntity {
