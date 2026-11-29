@@ -243,7 +243,7 @@ final class LiveActivityController {
         let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for trainID in scheduled.keys {
             let qualifies = lead != nil && !muted.contains(trainID) && !isMuted(trainID)
-                && byID[trainID].map { $0.status == .scheduled || $0.status == nil } == true
+                && byID[trainID].map(Self.awaitsDeparture) == true
             if !qualifies {
                 await cancelScheduled(trainID)
             }
@@ -266,7 +266,7 @@ final class LiveActivityController {
         let byID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (trainID, entry) in scheduled {
             let train = byID[trainID]
-            let eligible = lead != nil && !excluded.contains(trainID) && train.map { $0.status == .scheduled || $0.status == nil } == true
+            let eligible = lead != nil && !excluded.contains(trainID) && train.map(Self.awaitsDeparture) == true
             if Self.keeps(entry, train: eligible ? train : nil, wanted: wanted[trainID], lead: lead, now: now) {
                 continue
             }
