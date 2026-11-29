@@ -219,9 +219,11 @@ final class TrainMonitor {
             snapshot.apply(journey)
             return (snapshot, true)
         })
-        // A few at most: each one is a network round while Siri waits.
+        // A few at most, within one short deadline: Siri is waiting, perhaps on a weak connection
+        // in a car. Past it, a candidate is judged on what is already known.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(6))
         for var candidate in candidates.prefix(3) {
-            if let journey = try? await journeys.load(candidate.key, force: true) {
+            if let journey = await freshJourney(candidate.key, before: deadline) {
                 candidate.apply(journey)
             }
             if !candidate.isOver {
@@ -231,6 +233,23 @@ final class TrainMonitor {
         // All three were over (runs that ended within the window on a cold launch): the next one
         // still ahead by what is known, rather than no train at all.
         return candidates.dropFirst(3).first { !$0.isOver }
+    }
+
+    /// The run's journey loaded afresh, or nil once `deadline` has passed (or it fails to load).
+    private func freshJourney(_ key: TrainKey, before deadline: ContinuousClock.Instant) async -> TrainJourney? {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { return nil }
+        let journeys = journeys
+        return await withTaskGroup(of: TrainJourney?.self) { group in
+            group.addTask { try? await journeys.load(key, force: true) }
+            group.addTask {
+                try? await Task.sleep(for: remaining)
+                return nil
+            }
+            let first = await group.next().flatMap(\.self)
+            group.cancelAll()
+            return first
+        }
     }
 
     /// The saved trains worth asking about, in listing order: those not over by their cached journey,
