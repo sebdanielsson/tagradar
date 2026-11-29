@@ -38,8 +38,8 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
 
     /// The entry now and again at each moment the glance changes by itself, so CarPlay and StandBy
     /// keep up without a reload, which WidgetKit may put off: when the countdown runs out ("Departing
-    /// now"), when the drive line turns to "leave now", and when its estimate expires. The phone's
-    /// layouts draw these entries the same as the first.
+    /// now"), when the drive line turns to "leave now" and then "too late by car", and when its
+    /// estimate expires. The phone's layouts draw these entries the same as the first.
     static func entries(from entry: SavedTrainEntry) -> [SavedTrainEntry] {
         guard case let .train(train) = entry.content else { return [entry] }
         let glance = TrainGlance(snapshot: train, names: entry.names)
@@ -47,7 +47,7 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         if glance.isCountingDown(at: entry.date), let target = glance.target {
             moments.append(target)
         }
-        // The drive line turns to "leave now", and later goes, at its own moments.
+        // The drive line turns to "leave now", then "too late by car", and later goes, at its own moments.
         if let spare = entry.spare {
             moments += [spare.leaveBy, spare.tooLate, spare.expires]
         }
