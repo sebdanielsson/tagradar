@@ -120,4 +120,12 @@ struct LiveActivitySchedulingTests {
         // Still well ahead but out of the plan: two nearer trains have the slots.
         #expect(!keeps(entry(startsIn: 300), boarding(departsIn: 360), wanted: nil))
     }
+
+    @Test("A train known only from its timetable keeps the start it was scheduled with")
+    func timetableOnlyKeeps() {
+        // After a cold launch offline: no journey, so no track or estimate, and the timetable time.
+        var bare = train("1", departsIn: 120, status: nil)
+        bare.originSignature = "U"
+        #expect(keeps(entry(startsIn: 75, track: "3"), bare, wanted: 60))
+    }
 }

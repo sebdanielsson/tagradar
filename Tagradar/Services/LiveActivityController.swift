@@ -209,9 +209,9 @@ final class LiveActivityController {
     // MARK: Starting before departure
 
     /// Keeps a Live Activity scheduled to start `lead` before each of the next saved trains leaves,
-    /// and none for the rest; nil `lead` cancels them all. Call it from the foreground: ActivityKit
-    /// takes requests from nowhere else. A pending start that has moved by less than five minutes is
-    /// left alone, because rescheduling means ending it and asking again.
+    /// and none for the rest; nil `lead` cancels them all. New starts need the foreground, where
+    /// ActivityKit takes requests: from the background pass `canRequest: false`, and only the starts
+    /// whose train no longer qualifies are ended. Which pending starts stay is `keeps`.
     func syncScheduled(
         _ saved: [TrainSnapshot], names: StationNames, lead: TimeInterval?, muted: Set<String> = [], canRequest: Bool = true,
         now: Date = .now
@@ -547,6 +547,11 @@ extension LiveActivityController {
         guard let train, entry.start != .distantPast else { return false }
         let soon = now.addingTimeInterval(60)
         if entry.start <= soon {
+            return true
+        }
+        // Known only from its timetable (no journey loaded, as after a cold launch offline): less
+        // than when the start was scheduled, so no reason to replace it.
+        if train.status == nil {
             return true
         }
         guard let wanted else {

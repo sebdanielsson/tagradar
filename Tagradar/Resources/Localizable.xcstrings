@@ -777,7 +777,7 @@
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live Activity startar %@"
+            "value": "Live Activity startar kl. %@"
           }
         }
       }
@@ -787,7 +787,7 @@
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live Activity startar i morgon %@"
+            "value": "Live Activity startar i morgon kl. %@"
           }
         }
       }
