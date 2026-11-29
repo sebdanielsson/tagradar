@@ -230,12 +230,8 @@ final class TrainMonitor {
         await activities.syncScheduled(saved, names: names, lead: settings.liveActivityLead, muted: alerts.mutedIDs)
         // Each train's reminder follows at once: withdrawn for a scheduled start, back for one
         // that was dropped (the setting turned off, the train muted, its slot taken).
-        for snapshot in saved {
-            if activities.replacesReminder(snapshot.id) {
-                alerts.cancelReminder(snapshot.id)
-            } else if settings.alertsEnabled {
-                alerts.scheduleReminder(for: snapshot, names: names)
-            }
+        for snapshot in saved where settings.alertsEnabled || activities.replacesReminder(snapshot.id) {
+            reminder(for: snapshot, names: names)
         }
     }
 

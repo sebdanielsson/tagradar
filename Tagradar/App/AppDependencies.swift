@@ -54,6 +54,7 @@ final class AppDependencies {
         // saved, alerts are on and allowed, and the user has not muted it.
         let container = modelContainer
         let alertCenter = alerts
+        activities.isMuted = { id in alertCenter.mutedIDs.contains(id) }
         activities.pushPreferences = { id in
             let favorite = try? container.mainContext.fetch(FetchDescriptor<FavoriteTrain>(predicate: #Predicate { $0.id == id })).first
             let authorized = await alertCenter.loadedAuthorization()

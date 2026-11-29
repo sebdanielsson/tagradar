@@ -57,7 +57,7 @@ struct TrainDetailView: View {
                     TripSegmentSection(favorite: favorite, journey: journey) { changed(favorite, journey: journey) }
                     if let start = activities.scheduledStart(for: favorite.id) {
                         Section {
-                            Label("Live Activity starts at \(Format.clock(start))", systemImage: "dot.radiowaves.left.and.right")
+                            Label("Live Activity starts at \(Self.startTime(start))", systemImage: "dot.radiowaves.left.and.right")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -296,6 +296,11 @@ struct TrainDetailView: View {
     }
 
     // MARK: Live Activity
+
+    /// "07:19", or "Tomorrow 07:19" for a start on another day: it can be up to a day ahead.
+    private static func startTime(_ start: Date) -> String {
+        SwedishTime.calendar.isDateInToday(start) ? Format.clock(start) : "\(Format.day(start)) \(Format.clock(start))"
+    }
 
     private var names: StationNames {
         StationNames(stations: stations.stationsBySignature)
