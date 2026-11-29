@@ -7,6 +7,7 @@ Se alla Sveriges tåg live på en karta, direkt från Trafikverkets öppna data.
 • Aviseringar om förseningar, inställda tåg, spårändringar och ankomst, samt påminnelse före avgång
 • Live Activities på låsskärmen och i Dynamic Island under resan
 • Widgetar för hemskärm och låsskärm med ett sparat tåg eller en stations avgångar
+• CarPlay: ditt tåg på instrumentpanelen med nedräkning till avgång, restid med bil till stationen och Siri för att fråga när det går
 • Svenska och engelska. Inget konto, inga annonser, ingen spårning.
 
 Tågradar är öppen källkod och har ingen koppling till Trafikverket. Data: Trafikverkets öppna API (CC0).

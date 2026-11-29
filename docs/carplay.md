@@ -57,6 +57,15 @@ Siri answers without a CarPlay app or entitlement, and talking is what a driver 
 
 "Next" is the first saved train that isn't over, in the same order as the saved list and the widgets (`TrainSnapshot.listedBefore`). The intents get `TrainMonitor` and `LiveActivityController` from `AppDependencyManager`, which `TagradarApp` sets up when it starts, because Siri may launch the app in the background just to run one. Whether Siri in CarPlay runs a third-party shortcut that answers with dialog is not documented; check it in the CarPlay Simulator.
 
+## Time to spare
+
+The literal answer to "how much of a hurry am I in": the drive to the boarding station from where the user is, and when to leave. `TravelTime` asks Apple Maps (`MKDirections.calculateETA`, by car) and returns a `TimeToSpare`, where leave by = departure − drive − five minutes from the car to the platform.
+
+- **Where it shows:** in the train view for a saved train ("18 min drive · leave by 08:02", "leave now" once that has passed), and as a fourth line in the small saved-train widget's glance in CarPlay and StandBy.
+- **When:** only for a train that hasn't left and leaves within three hours, and only for a drive between 300 m and 150 km. The app never asks for location permission for this; it uses the permission the map already has. The widget needs that permission extended to widgets (`NSWidgetWantsLocation`), and uses the last known position if it is under ten minutes old.
+- **How fresh:** an estimate is shown for 15 minutes and then dropped. The widget adds timeline entries at "leave by" and at expiry so the line changes on time, but it only gets a new estimate when WidgetKit reloads it, and the reload budget decides how often that is. The train view asks Maps again whenever its estimate has gone stale. How often a CarPlay widget really reloads is worth measuring on a device.
+- **Privacy:** the position goes to Apple Maps only, never to Trafikverket or the push server (`PRIVACY.md`).
+
 ## Testing
 
 - The CarPlay Simulator (Additional Tools for Xcode) with a real iPhone connected over USB. Lock the phone, and check light and dark mode.

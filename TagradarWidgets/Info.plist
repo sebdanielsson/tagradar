@@ -32,6 +32,8 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>NSWidgetWantsLocation</key>
+	<true/>
 	<key>TRVAPIKey</key>
 	<string>$(TRV_API_KEY)</string>
 	<key>TagradarAppGroup</key>

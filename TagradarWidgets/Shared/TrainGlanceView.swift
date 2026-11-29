@@ -9,6 +9,8 @@ struct TrainGlanceView: View {
     let glance: TrainGlance
     /// Updates have stopped arriving: the countdown is dimmed and the footer says how old it is.
     var isStale = false
+    /// The drive to the boarding station, shown while the train has not left and the estimate is fresh.
+    var spare: TimeToSpare?
     /// When the view is drawn: a widget's entry date, or now for a Live Activity. Read once, so the
     /// countdown's range cannot start after the target the check before it passed.
     var now: Date = .now
@@ -21,6 +23,10 @@ struct TrainGlanceView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             footer
+            if let spare, glance.phase == .departure, spare.isFresh(at: now) {
+                DriveLine(spare: spare, now: now)
+                    .font(.caption)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

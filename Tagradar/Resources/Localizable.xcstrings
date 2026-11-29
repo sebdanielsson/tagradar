@@ -110,6 +110,26 @@
         }
       }
     },
+    "%lld min drive · leave by %@": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min bilresa · åk senast %@"
+          }
+        }
+      }
+    },
+    "%lld min drive · leave now": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min bilresa · åk nu"
+          }
+        }
+      }
+    },
     "%lld minutes late": {
       "localizations": {
         "en": {
@@ -808,6 +828,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "från spår %@"
+          }
+        }
+      }
+    },
+    "From where you are now, with Apple Maps, plus five minutes to the platform.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Från där du är nu, med Apple Kartor, plus fem minuter till plattformen."
           }
         }
       }

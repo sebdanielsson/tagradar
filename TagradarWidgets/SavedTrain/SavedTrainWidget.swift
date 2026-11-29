@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import WidgetKit
 
@@ -12,6 +13,8 @@ struct SavedTrainEntry: TimelineEntry {
     let date: Date
     let content: Content
     var names: StationNames = .empty
+    /// The drive to the boarding station from where the user is, when the train leaves soon.
+    var spare: TimeToSpare?
 }
 
 struct SavedTrainProvider: AppIntentTimelineProvider {
@@ -34,8 +37,16 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
     static func entries(from entry: SavedTrainEntry) -> [SavedTrainEntry] {
         guard case let .train(train) = entry.content else { return [entry] }
         let glance = TrainGlance(snapshot: train, names: entry.names)
-        guard glance.isCountingDown(at: entry.date), let target = glance.target else { return [entry] }
-        return [entry, SavedTrainEntry(date: target, content: entry.content, names: entry.names)]
+        var moments: [Date] = []
+        if glance.isCountingDown(at: entry.date), let target = glance.target {
+            moments.append(target)
+        }
+        // The drive line turns to "leave now", and later goes, at its own moments.
+        if let spare = entry.spare {
+            moments += [spare.leaveBy, spare.expires]
+        }
+        let later = Set(moments.filter { $0 > entry.date }).sorted()
+        return [entry] + later.map { SavedTrainEntry(date: $0, content: entry.content, names: entry.names, spare: entry.spare) }
     }
 
     private func entry(for configuration: SavedTrainConfigurationIntent, refreshJourney: Bool) async -> SavedTrainEntry {
@@ -54,10 +65,24 @@ struct SavedTrainProvider: AppIntentTimelineProvider {
         guard let client else {
             return SavedTrainEntry(date: .now, content: .noAPIKey, names: names)
         }
+        var spare: TimeToSpare?
         if refreshJourney {
             snapshot = await WidgetEnvironment.refresh(snapshot, client: client)
+            spare = await Self.timeToSpare(for: snapshot, names: names)
         }
-        return SavedTrainEntry(date: .now, content: .train(snapshot), names: names)
+        return SavedTrainEntry(date: .now, content: .train(snapshot), names: names, spare: spare)
+    }
+
+    /// The drive to the boarding station, for a train that has not left and leaves within a few
+    /// hours, when the user lets widgets use their location.
+    @MainActor
+    private static func timeToSpare(for train: TrainSnapshot, names: StationNames) async -> TimeToSpare? {
+        guard train.status == .scheduled || train.status == nil, let departure = train.bestDeparture,
+              TimeToSpare.isWorthEstimating(departure: departure, now: .now),
+              let station = names.station(train.originSignature)?.coordinate,
+              let here = await OneShotLocation().fetch() else { return nil }
+        let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
+        return await TravelTime.timeToSpare(from: here, to: destination, departure: departure)
     }
 
     /// Frequent while the train runs, relaxed when it is hours away. WidgetKit applies its own budget on top.
@@ -116,7 +141,7 @@ struct SavedTrainWidgetView: View {
     private func trainView(_ train: TrainSnapshot) -> some View {
         switch family {
         case .systemSmall where !showsBackground:
-            TrainGlanceView(glance: TrainGlance(snapshot: train, names: entry.names), now: entry.date)
+            TrainGlanceView(glance: TrainGlance(snapshot: train, names: entry.names), spare: entry.spare, now: entry.date)
         case .systemSmall: SmallTrainView(train: train, names: entry.names)
         case .systemMedium: MediumTrainView(train: train, names: entry.names)
         case .accessoryRectangular: RectangularTrainView(train: train, names: entry.names)

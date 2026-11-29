@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftData
 import SwiftUI
 import TrafikverketKit
@@ -29,6 +30,7 @@ struct TrainDetailView: View {
     @State private var error: String?
     @State private var refreshTask: Task<Void, Never>?
     @State private var followError: String?
+    @State private var spare: TimeToSpare?
 
     private var liveTrain: LiveTrain? {
         if let liveID, let t = live.train(id: liveID) {
@@ -69,6 +71,17 @@ struct TrainDetailView: View {
                                 }
                             }
                             .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let spare {
+                        Section {
+                            // Redrawn each minute so "leave by" turns into "leave now" on time.
+                            TimelineView(.periodic(from: .now, by: 60)) { context in
+                                DriveLine(spare: spare, now: context.date)
+                                    .font(.body)
+                            }
+                        } footer: {
+                            Text("From where you are now, with Apple Maps, plus five minutes to the platform.")
                         }
                     }
                 }
@@ -214,6 +227,7 @@ struct TrainDetailView: View {
         .task(id: effectiveKey?.id) {
             await load()
             rememberVisit()
+            await estimateDrive()
             await autoRefresh()
         }
         .alert("Could not start Live Activity", isPresented: Binding(get: { followError != nil }, set: {
@@ -275,8 +289,34 @@ struct TrainDetailView: View {
             guard !Task.isCancelled else { return }
             if journey?.status != .arrived {
                 await load()
+                await estimateDrive()
             }
         }
+    }
+
+    /// The drive to the boarding station for a saved train that leaves within a few hours, when the
+    /// user has let the app use their location (this never asks). Maps is asked again only once the
+    /// estimate is stale; a departure that moves in between just moves the "leave by" time.
+    private func estimateDrive() async {
+        guard let favorite, let journey, deps.location.isAuthorized else {
+            spare = nil
+            return
+        }
+        let snapshot = TrainSnapshot(journey: journey, segment: favorite.segment)
+        guard snapshot.status == .scheduled, let departure = snapshot.bestDeparture,
+              TimeToSpare.isWorthEstimating(departure: departure, now: .now),
+              let station = stations.stationsBySignature[snapshot.originSignature ?? ""]?.coordinate else {
+            spare = nil
+            return
+        }
+        if var fresh = spare, fresh.isFresh(at: .now) {
+            fresh.departure = departure
+            spare = fresh
+            return
+        }
+        guard let here = await deps.location.currentLocation() else { return }
+        let destination = CLLocation(latitude: station.latitude, longitude: station.longitude)
+        spare = await TravelTime.timeToSpare(from: here, to: destination, departure: departure)
     }
 
     // MARK: Favorites

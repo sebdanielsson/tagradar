@@ -7,6 +7,7 @@ See every train in Sweden live on a map, straight from Trafikverket's open data.
 • Notifications for delays, cancellations, track changes and arrival, plus a departure reminder
 • Live Activities on the Lock Screen and in the Dynamic Island while you travel
 • Home Screen and Lock Screen widgets for a saved train or a station's departures
+• CarPlay: your train on the Dashboard with a countdown to departure, the drive time to the station, and Siri to ask when it leaves
 • Swedish and English. No account, no ads, no tracking.
 
 Tågradar is open source and not affiliated with Trafikverket. Data: Trafikverket Open API (CC0).
