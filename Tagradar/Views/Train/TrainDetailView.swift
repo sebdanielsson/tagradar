@@ -55,6 +55,12 @@ struct TrainDetailView: View {
                 JourneyHeaderSection(journey: journey, liveTrain: liveTrain)
                 if let favorite {
                     TripSegmentSection(favorite: favorite, journey: journey) { changed(favorite, journey: journey) }
+                    if let start = activities.scheduledStart(for: favorite.id) {
+                        Section {
+                            Label("Live Activity starts at \(Format.clock(start))", systemImage: "dot.radiowaves.left.and.right")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 if let liveTrain {
                     Section {

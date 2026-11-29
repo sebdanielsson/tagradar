@@ -124,7 +124,18 @@ final class TrainAlerts {
             return
         }
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "\(snapshot.displayName) departs soon")
+        let text = Self.reminderText(for: snapshot, departure: departure, names: names)
+        content.title = text.title
+        content.body = text.body
+        decorate(content, for: snapshot)
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    /// "SJ Snabbtåg 537 departs soon" / "Leaves Uppsala C at 08:19 · Track 3 (+4 min)": the reminder,
+    /// and the alert of a Live Activity that starts by itself before departure.
+    static func reminderText(for snapshot: TrainSnapshot, departure: Date, names: StationNames) -> (title: String, body: String) {
         var body = String(localized: "Leaves \(names.name(snapshot.originSignature)) at \(Format.clock(departure))")
         if let track = snapshot.originTrack {
             body += " · " + String(localized: "Track \(track)")
@@ -132,11 +143,13 @@ final class TrainAlerts {
         if let delay = snapshot.delay, abs(delay) >= 60, let text = Format.delay(delay) {
             body += " (\(text))"
         }
-        content.body = body
-        decorate(content, for: snapshot)
-        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        return (String(localized: "\(snapshot.displayName) departs soon"), body)
+    }
+
+    /// Withdraws the "departs soon" reminder: a Live Activity scheduled to start before departure
+    /// says the same with its own alert.
+    func cancelReminder(_ id: String) {
+        center.removePendingNotificationRequests(withIdentifiers: ["reminder.\(id)"])
     }
 
     /// Drops state and pending reminders for trains that are no longer saved.

@@ -38,6 +38,16 @@ It is built only from `ContentState` fields that already exist, so the push serv
 - **Departures, filtered to a destination:** an optional second station on the widget ("Uppsala C → Stockholm C") keeps only trains that call there later. Trafikverket can't filter by a later stop, so the board's train numbers are looked up among the destination's arrivals (`TrainService.arrivals(to:idents:start:hours:)`) and paired by run (`TrainService.pairing`). Each row then shows when the train gets there.
 - **Boards in general:** fetched from half an hour back, so a delayed train still at the platform stays until its departure is reported. Times prefer the actual time, then the estimate, then the timetable.
 
+## Starting before departure
+
+A Live Activity only exists once someone taps Follow, and nobody should have to open the app before driving to the station. With **Settings → Live Activities → Start before departure** (off, 30, 60 or 90 minutes; off by default), `LiveActivityController.syncScheduled` keeps an activity scheduled for each of the next two saved trains, using iOS 26's `Activity.request(…, alertConfiguration:start:)`. iOS starts it at that time even if the app isn't running, with an alert that takes the place of the 30-minute reminder.
+
+- **Only from the foreground.** ActivityKit takes requests from the foreground only, so `TrainMonitor` schedules after saving a train, on every foreground pass, and when the setting changes. A background pass leaves scheduled activities alone; iOS starts them all the same.
+- **What gets scheduled.** Saved trains that haven't left, whose start time (departure, estimate preferred, minus the lead) is between one minute and a day ahead. A start already past is left to Follow. A pending start that moves by five minutes or more is ended and requested again; smaller shifts are left alone. The alert text is fixed when the activity is scheduled.
+- **No second activity.** Follow ends a pending start for the same train first: a scheduled start creates its own activity even when one is already running (FB25210471). A run whose activity has started once, by itself or with Follow, is not scheduled again, so an activity the user dismissed stays dismissed.
+- **Updates once it starts.** A pending activity isn't registered with the push server. When it starts, `reconcile` (on launch, at the start of every refresh, or right away if the app is running) follows it like any other: `TrainMonitor` updates it, and its push token goes to the server. If the app hasn't run since the start, the activity shows its scheduled content until the next background refresh. Whether iOS delivers the token at start without the app running is not documented; this has to be checked on a TestFlight build, because a Personal Team build can't receive pushes.
+- **Pending activities are invisible otherwise.** A pending activity doesn't say when it will start, so the controller keeps each scheduled train's activity ID and start in the App Group defaults (`liveActivity.scheduled`), along with the runs already started (`liveActivity.startedRuns`).
+
 ## Testing
 
 - The CarPlay Simulator (Additional Tools for Xcode) with a real iPhone connected over USB. Lock the phone, and check light and dark mode.

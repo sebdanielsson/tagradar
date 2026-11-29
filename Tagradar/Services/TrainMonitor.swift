@@ -3,6 +3,7 @@ import CoreLocation
 import Foundation
 import os
 import SwiftData
+import UIKit
 import WidgetKit
 
 /// Periodically refreshes saved and followed trains and fans the result out to Live Activities,
@@ -101,7 +102,9 @@ final class TrainMonitor {
         isRefreshing = true
         defer { isRefreshing = false }
 
-        let names = stations.isLoaded ? StationNames(stations: stations.stationsBySignature) : StationNames.loadCached()
+        // A scheduled activity that started since the last pass is followed from here on.
+        activities.reconcile()
+        let names = currentNames
         let context = modelContainer.mainContext
         let favorites = (try? context.fetch(FetchDescriptor<FavoriteTrain>(sortBy: [SortDescriptor(\.departureDate)]))) ?? []
         var byID: [String: FavoriteTrain] = [:]
@@ -125,6 +128,7 @@ final class TrainMonitor {
         }
         guard !snapshots.isEmpty else {
             alerts.prune(keeping: [])
+            await scheduleLiveActivities([], names: names)
             WidgetCenter.shared.reloadAllTimelines()
             lastRefresh = .now
             return
@@ -133,6 +137,7 @@ final class TrainMonitor {
         // A background launch has not read the notification setting yet.
         let authorized = await alerts.loadedAuthorization()
         let alertsOn = settings.alertsEnabled && authorized
+        var saved: [TrainSnapshot] = []
         for var snapshot in snapshots {
             guard !Task.isCancelled else { return }
             if let journey = try? await journeys.load(snapshot.key, force: true) {
@@ -147,6 +152,9 @@ final class TrainMonitor {
                 remote = false
                 alerts.takeOver(snapshot.id)
             }
+            if byID[snapshot.id] != nil {
+                saved.append(snapshot)
+            }
             if byID[snapshot.id] != nil, alertsOn {
                 let ident = snapshot.ident
                 let trains = trains
@@ -156,30 +164,75 @@ final class TrainMonitor {
                           let coordinate = position.coordinate else { return nil }
                     return CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
                 }
-                alerts.scheduleReminder(for: snapshot, names: names)
+                reminder(for: snapshot, names: names)
             }
         }
+        await scheduleLiveActivities(saved, names: names)
         alerts.prune(keeping: Set(byID.keys))
         try? context.save()
         WidgetCenter.shared.reloadAllTimelines()
         lastRefresh = .now
     }
 
-    /// Called right after the user saves a train so the reminder exists without waiting for a refresh.
+    /// Called right after the user saves a train (or changes its stops) so the reminder and the
+    /// scheduled Live Activity exist without waiting for a refresh, which might come only once the
+    /// app is in the background, where no activity can be scheduled.
     func trainSaved(_ favorite: FavoriteTrain, journey: TrainJourney?) {
+        Task { await rescheduleLiveActivities() }
         guard settings.alertsEnabled, alerts.isAuthorized else { return }
         var snapshot = TrainSnapshot(favorite: favorite)
         if let journey {
             snapshot.apply(journey)
         }
-        let names = stations.isLoaded ? StationNames(stations: stations.stationsBySignature) : StationNames.loadCached()
-        alerts.scheduleReminder(for: snapshot, names: names)
+        reminder(for: snapshot, names: currentNames)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
     func trainRemoved(_ id: String) {
         alerts.forget(id)
+        Task { await activities.cancelScheduled(id) }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // MARK: Starting before departure
+
+    /// Brings the scheduled Live Activities in line with the saved trains and the setting, from what
+    /// is stored and cached, without a network round: after saving or unsaving, or a new setting.
+    func rescheduleLiveActivities() async {
+        let favorites = (try? modelContainer.mainContext.fetch(FetchDescriptor<FavoriteTrain>())) ?? []
+        let saved = favorites.map { favorite in
+            var snapshot = TrainSnapshot(favorite: favorite)
+            if let journey = journeys.cached(favorite.key) {
+                snapshot.apply(journey)
+            }
+            return snapshot
+        }
+        await scheduleLiveActivities(saved, names: currentNames)
+    }
+
+    /// Starts saved trains' Live Activities by themselves before they leave, when the user asked for
+    /// that. Only in the foreground, the one place ActivityKit takes a request: a background pass
+    /// leaves the scheduled ones as they are, and iOS starts them on time all the same.
+    private func scheduleLiveActivities(_ saved: [TrainSnapshot], names: StationNames) async {
+        guard UIApplication.shared.applicationState == .active else { return }
+        await activities.syncScheduled(saved, names: names, lead: settings.liveActivityLead)
+        for id in activities.scheduledIDs {
+            alerts.cancelReminder(id)
+        }
+    }
+
+    /// The "departs soon" reminder, unless the train's Live Activity is scheduled to start before
+    /// departure: its alert says the same.
+    private func reminder(for snapshot: TrainSnapshot, names: StationNames) {
+        if activities.scheduledIDs.contains(snapshot.id) {
+            alerts.cancelReminder(snapshot.id)
+        } else {
+            alerts.scheduleReminder(for: snapshot, names: names)
+        }
+    }
+
+    private var currentNames: StationNames {
+        stations.isLoaded ? StationNames(stations: stations.stationsBySignature) : StationNames.loadCached()
     }
 }
 
