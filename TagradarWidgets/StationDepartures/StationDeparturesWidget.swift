@@ -120,23 +120,18 @@ struct StationDeparturesProvider: AppIntentTimelineProvider {
 
     /// Departures that call at `destination` later on, each with its arrival there. Trafikverket
     /// cannot filter by a later stop, and `ViaToLocation` only names the few stations a platform
-    /// sign shows, so the board's trains are looked up among the destination's arrivals by number:
-    /// the same run (number and day) arriving there after it leaves here. The departure limit is
-    /// generous because at a busy station most trains go elsewhere.
+    /// sign shows, so the board's trains are looked up among the destination's arrivals by number
+    /// and paired with them (`TrainService.pairing`). The departure limit is generous because at a
+    /// busy station most trains go elsewhere.
     private static func departures(
         from origin: String, to destination: String, start: Date, service: TrainService, names: StationNames
     ) async throws -> [DepartureItem] {
         let rows = try await service.departures(from: origin, start: start, hours: 6, limit: 500)
         let idents = Set(rows.compactMap(\.advertisedTrainIdent))
         let arrivalRows = try await service.arrivals(to: destination, idents: idents, start: start)
-        let arrivals = Dictionary(arrivalRows.map { ($0.key.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let matched = rows.compactMap { row -> DepartureItem? in
-            guard let arrival = arrivals[row.key.id],
-                  let arrives = arrival.advertisedTimeAtLocation, let leaves = row.advertisedTimeAtLocation, arrives > leaves
-            else { return nil }
-            return DepartureItem(row, names: names, arrival: arrival)
+        return TrainService.pairing(rows, with: arrivalRows).prefix(30).map {
+            DepartureItem($0.departure, names: names, arrival: $0.arrival)
         }
-        return Array(matched.prefix(30))
     }
 }
 

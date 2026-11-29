@@ -100,6 +100,24 @@ struct TrainService: Sendable {
         return try await client.fetch(query).objects.filter { !($0.deleted ?? false) }
     }
 
+    /// Pairs each departure with its run's arrival at the destination: the same run (number and day),
+    /// the first arrival after it leaves, so a run that calls at the destination before the origin
+    /// still counts if it comes back. Departures that never get there are dropped.
+    static func pairing(
+        _ departures: [TrainAnnouncement], with arrivals: [TrainAnnouncement]
+    ) -> [(departure: TrainAnnouncement, arrival: TrainAnnouncement)] {
+        let byRun = Dictionary(grouping: arrivals) { $0.key.id }
+        return departures.compactMap { row in
+            guard let leaves = row.advertisedTimeAtLocation else { return nil }
+            let later = (byRun[row.key.id] ?? []).compactMap { arrival -> (time: Date, row: TrainAnnouncement)? in
+                guard let time = arrival.advertisedTimeAtLocation, time > leaves else { return nil }
+                return (time, arrival)
+            }
+            guard let first = later.min(by: { $0.time < $1.time }) else { return nil }
+            return (row, first.row)
+        }
+    }
+
     static func arrivalsQuery(to signature: String, idents: Set<String>, start: Date, hours: Int) -> Query<TrainAnnouncement> {
         Query<TrainAnnouncement>()
             .filter(

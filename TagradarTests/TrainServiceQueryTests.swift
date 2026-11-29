@@ -15,4 +15,17 @@ struct TrainServiceQueryTests {
         // Room for each number to run more than once in the window.
         #expect(xml.contains("limit=\"50\""))
     }
+
+    @Test("A departure is paired with its own run's first arrival at the destination after it leaves")
+    func pairing() throws {
+        let leavesUppsala = try SampleRun.row("3", .departure, at: "U", planned: "10:42")
+        let earlierAtGavle = try SampleRun.row("x", .arrival, at: "Gä", planned: "09:30")
+        let atGavle = try SampleRun.row("4", .arrival, at: "Gä", planned: "11:30")
+        let laterAtGavle = try SampleRun.row("y", .arrival, at: "Gä", planned: "12:30")
+        let pairs = TrainService.pairing([leavesUppsala], with: [laterAtGavle, earlierAtGavle, atGavle])
+        #expect(pairs.map(\.arrival.activityId) == ["4"])
+        // Only an arrival before it leaves: it does not go there.
+        #expect(TrainService.pairing([leavesUppsala], with: [earlierAtGavle]).isEmpty)
+        #expect(TrainService.pairing([leavesUppsala], with: []).isEmpty)
+    }
 }
