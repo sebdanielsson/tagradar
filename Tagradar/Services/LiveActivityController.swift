@@ -102,6 +102,8 @@ final class LiveActivityController {
             tokens[trainID] = nil
             followedIDs.remove(trainID)
             observers.removeValue(forKey: activityID)?.cancel()
+            // The observer would have told the server through `stopped`; it is gone, so tell it here.
+            Task { await self.registrar.unregister(activityID: activityID) }
         }
         reconcile()
         registrar.forgetAllExcept(Set(activityIDs.values))
@@ -120,7 +122,7 @@ final class LiveActivityController {
         }
         let pending = all.filter { $0.activityState == .pending }
         let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for (trainID, entry) in scheduled {
+        for (trainID, entry) in scheduled where !endingIDs.contains(entry.activityID) {
             let activity = byID[entry.activityID]
             if activity?.activityState == .pending {
                 continue
@@ -283,11 +285,17 @@ final class LiveActivityController {
 
     /// Drops the train's scheduled start, if it has one.
     func cancelScheduled(_ trainID: String) async {
-        guard let entry = scheduled.removeValue(forKey: trainID) else { return }
-        pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
+        guard let entry = scheduled[trainID] else { return }
         endingIDs.insert(entry.activityID)
-        await Self.endPending(entry.activityID)
+        let listed = await Self.endPending(entry.activityID)
         endingIDs.remove(entry.activityID)
+        // Not listed (ActivityKit may not list pending activities), so it could not be ended: its
+        // record stays until its start, keeping the reminder withdrawn and a second start unasked.
+        guard listed || entry.start <= .now else { return }
+        if scheduled[trainID]?.activityID == entry.activityID {
+            scheduled[trainID] = nil
+        }
+        pendingObservers.removeValue(forKey: entry.activityID)?.cancel()
     }
 
     private func schedule(_ snapshot: TrainSnapshot, names: StationNames, at start: Date) {
@@ -474,11 +482,15 @@ final class LiveActivityController {
         }
     }
 
-    /// Ends a scheduled activity that has not started. One that has is left running: it is the
-    /// user's now, and `reconcile` follows it.
-    private nonisolated static func endPending(_ activityID: String) async {
-        guard let activity = activity(activityID), activity.activityState == .pending else { return }
-        await activity.end(nil, dismissalPolicy: .immediate)
+    /// Ends a scheduled activity that has not started; false when ActivityKit does not list it. One
+    /// that has started is left running: it is the user's now, and `reconcile` follows it.
+    @discardableResult
+    private nonisolated static func endPending(_ activityID: String) async -> Bool {
+        guard let activity = activity(activityID) else { return false }
+        if activity.activityState == .pending {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        return true
     }
 
     @discardableResult
@@ -501,85 +513,6 @@ final class LiveActivityController {
         let wasRunning = activity.isRunning
         await activity.end(content, dismissalPolicy: dismissal)
         return wasRunning
-    }
-}
-
-// MARK: - Rules
-
-/// Pure functions, outside the class body: tested on their own, and the server mirrors the cadence.
-extension LiveActivityController {
-    /// How long until a train in this state is worth looking at again; nil once it is over. The push
-    /// server polls on the same cadence (server/src/contentState.ts).
-    nonisolated static func refreshInterval(for state: TrainActivityAttributes.ContentState, now: Date = .now) -> TimeInterval? {
-        switch state.status {
-        case .arrived, .canceled:
-            return nil
-        case .enRoute:
-            return 60
-        case .scheduled:
-            let departure = state.expectedDeparture ?? .distantFuture
-            let untilDeparture = departure.timeIntervalSince(now)
-            if untilDeparture < 45 * 60 {
-                return 3 * 60
-            }
-            return min(max(untilDeparture / 4, 10 * 60), 60 * 60)
-        }
-    }
-
-    /// When a finished activity leaves the Lock Screen: five minutes after the trip's arrival, or at
-    /// once when that has passed already; a cancellation stays a while so it is seen. The push
-    /// server ends activities the same way (server/src/tick.ts).
-    nonisolated static func dismissal(for state: TrainActivityAttributes.ContentState, now: Date = .now) -> Date {
-        switch state.status {
-        case .arrived:
-            max(now, (state.expectedArrival ?? now).addingTimeInterval(5 * 60))
-        case .canceled, .scheduled, .enRoute:
-            now.addingTimeInterval(15 * 60)
-        }
-    }
-
-    /// Whether a pending start stays as it is. `train` is nil when the train no longer qualifies
-    /// (unsaved, under way, followed, muted, or the setting off), and then it goes; so does a start
-    /// that is unknown (a lost record), or that has moved by five minutes or more or names another
-    /// stop or track than its alert does. It stays, whatever moved, once a new request is no longer
-    /// possible: its start is due within the minute, or the new one would be.
-    nonisolated static func keeps(_ entry: ScheduledStart, train: TrainSnapshot?, wanted: Date?, lead: TimeInterval?, now: Date) -> Bool {
-        guard let train, entry.start != .distantPast else { return false }
-        let soon = now.addingTimeInterval(60)
-        if entry.start <= soon {
-            return true
-        }
-        // Known only from its timetable (no journey loaded, as after a cold launch offline): less
-        // than when the start was scheduled, so no reason to replace it.
-        if train.status == nil {
-            return true
-        }
-        guard let wanted else {
-            // Not in the plan although eligible: either a nearer train took its slot (let it go),
-            // or its new start is too close to ask for (keep this one, a little off, over none).
-            guard let lead, let departure = train.bestDeparture else { return false }
-            return departure.addingTimeInterval(-lead) <= soon
-        }
-        return abs(wanted.timeIntervalSince(entry.start)) < 5 * 60
-            && entry.origin == train.originSignature && entry.track == train.originTrack
-    }
-
-    /// When each of the next `limit` saved trains should start its activity: `lead` before it leaves.
-    /// Only starts still ahead, by a minute at least, and within a day: a start already past is the
-    /// user's to make with Follow, and a day out the departure is too likely to move.
-    nonisolated static func schedulePlan(
-        _ trains: [TrainSnapshot], lead: TimeInterval?, excluding: Set<String>, now: Date, limit: Int = 2
-    ) -> [String: Date] {
-        guard let lead, lead > 0 else { return [:] }
-        let starts = trains.compactMap { train -> (id: String, start: Date)? in
-            guard !excluding.contains(train.id), train.status == .scheduled || train.status == nil,
-                  let departure = train.bestDeparture else { return nil }
-            let start = departure.addingTimeInterval(-lead)
-            guard start > now.addingTimeInterval(60), start < now.addingTimeInterval(24 * 3600) else { return nil }
-            return (train.id, start)
-        }
-        let next = starts.sorted { ($0.start, $0.id) < ($1.start, $1.id) }.prefix(limit)
-        return Dictionary(next.map { ($0.id, $0.start) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
