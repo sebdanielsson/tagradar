@@ -2,6 +2,25 @@
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`; new sections are added above this one automatically. The project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0](https://github.com/sebdanielsson/tagradar/compare/v1.3.1...v1.4.0) (2026-12-03)
+
+
+### Features
+
+* **live-activity:** CarPlay Dashboard and Smart Stack view ([#116](https://github.com/sebdanielsson/tagradar/issues/116)) ([9321f80](https://github.com/sebdanielsson/tagradar/commit/9321f80e920a446ee8203dcdafac0e772eb5ba15))
+* **live-activity:** start automatically before departure ([#118](https://github.com/sebdanielsson/tagradar/issues/118)) ([8b2cfe4](https://github.com/sebdanielsson/tagradar/commit/8b2cfe46b559c68acc9d636b298c74743b3a7e1c))
+* show the time to spare before a saved train leaves ([#120](https://github.com/sebdanielsson/tagradar/issues/120)) ([65375a3](https://github.com/sebdanielsson/tagradar/commit/65375a35a7a969577e0519bdaf2470f6db96e504))
+* Siri shortcuts for the next train ([#119](https://github.com/sebdanielsson/tagradar/issues/119)) ([47e4e64](https://github.com/sebdanielsson/tagradar/commit/47e4e6494dd0acebccec924bb0b01acaa88b3e43))
+* **widgets:** glance layouts for CarPlay and StandBy ([#117](https://github.com/sebdanielsson/tagradar/issues/117)) ([265651c](https://github.com/sebdanielsson/tagradar/commit/265651cc3ce777055628b2690cee7a950cad4b97))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @upstash/redis to ^1.40.0 ([#92](https://github.com/sebdanielsson/tagradar/issues/92)) ([2744247](https://github.com/sebdanielsson/tagradar/commit/27442474aedf73e353a98751a504e98b3939e86f))
+* **deps:** update dependency @upstash/redis to ^1.41.0 ([#101](https://github.com/sebdanielsson/tagradar/issues/101)) ([f22d25c](https://github.com/sebdanielsson/tagradar/commit/f22d25c5f0709085f5c7ef6ccd83243a5a79df99))
+* **deps:** update dependency @upstash/redis to ^1.41.1 ([#112](https://github.com/sebdanielsson/tagradar/issues/112)) ([d73956c](https://github.com/sebdanielsson/tagradar/commit/d73956cf133f1389970556d26cc91e3e0149e8ef))
+* **widgets:** pick the next saved train by departure time ([#115](https://github.com/sebdanielsson/tagradar/issues/115)) ([eeae079](https://github.com/sebdanielsson/tagradar/commit/eeae079d4c7c60822c27f7b8bac63020852ee41e))
+
 ## [1.3.1](https://github.com/sebdanielsson/tagradar/compare/v1.3.0...v1.3.1) (2026-10-23)
 
 
