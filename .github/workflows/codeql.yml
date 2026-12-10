@@ -68,7 +68,7 @@ jobs:
 
       - name: Install XcodeGen
         if: matrix.language == 'swift'
-        uses: ./.github/actions/setup-xcodegen
+        uses: $/.github/actions/setup-xcodegen
 
       # Same empty xcconfig as the verify job: no API key is needed to compile.
       - name: Generate project

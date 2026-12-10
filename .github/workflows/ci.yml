@@ -61,7 +61,7 @@ jobs:
               brew install --quiet swiftlint
               swiftlint --strict --reporter github-actions-logging
           - name: Install XcodeGen
-            uses: ./.github/actions/setup-xcodegen
+            uses: $/.github/actions/setup-xcodegen
 
       - name: TrafikverketKit tests
         id: kit-tests
@@ -177,7 +177,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install XcodeGen
-        uses: ./.github/actions/setup-xcodegen
+        uses: $/.github/actions/setup-xcodegen
 
       - name: Generate project
         env:
@@ -290,7 +290,7 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Install XcodeGen
-        uses: ./.github/actions/setup-xcodegen
+        uses: $/.github/actions/setup-xcodegen
 
       - name: Generate project
         env:
