@@ -76,7 +76,7 @@ jobs:
         run: |
           mkdir -p Config
           printf 'TRV_API_KEY =\nDEVELOPMENT_TEAM =\n' > Config/Secrets.xcconfig
-          xcodegen generate --quiet
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --quiet
 
       - uses: github/codeql-action/init@v4.39.6
         with:

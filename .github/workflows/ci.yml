@@ -72,7 +72,7 @@ jobs:
         run: |
           mkdir -p Config
           printf 'TRV_API_KEY =\nDEVELOPMENT_TEAM =\n' > Config/Secrets.xcconfig
-          xcodegen generate --quiet
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --quiet
 
       - name: iOS simulator runtime (result)
         wait: [ios-runtime]
@@ -189,7 +189,7 @@ jobs:
           mkdir -p Config
           printf 'TRV_API_KEY = %s\nDEVELOPMENT_TEAM = %s\nPUSH_SERVER_HOST = %s\nPUSH_SERVER_SECRET = %s\n' \
             "$TRV_API_KEY" "$DEVELOPMENT_TEAM" "$PUSH_SERVER_HOST" "$PUSH_SERVER_SECRET" > Config/Secrets.xcconfig
-          xcodegen generate --quiet
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --quiet
 
       - name: Write App Store Connect API key
         env:
@@ -302,7 +302,7 @@ jobs:
           mkdir -p Config
           printf 'TRV_API_KEY = %s\nDEVELOPMENT_TEAM = %s\nPUSH_SERVER_HOST = %s\nPUSH_SERVER_SECRET = %s\n' \
             "$TRV_API_KEY" "$DEVELOPMENT_TEAM" "$PUSH_SERVER_HOST" "$PUSH_SERVER_SECRET" > Config/Secrets.xcconfig
-          xcodegen generate --quiet
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --quiet
 
       - name: Write App Store Connect API key
         env:
