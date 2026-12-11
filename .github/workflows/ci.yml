@@ -262,7 +262,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       body: ${{ steps.release.outputs.body }}
     steps:
-      - uses: googleapis/release-please-action@v5.0.1
+      - uses: googleapis/release-please-action@v5.0.2
         id: release
         with:
           config-file: release-please-config.json
