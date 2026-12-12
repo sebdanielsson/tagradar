@@ -8,3 +8,6 @@ dependencies = ["networkx>=3.7", "pyproj>=3.8.0", "shapely>=2.2.0"]
 # Scripts, not a package: `uv run build_graph.py` sets up the environment from this file.
 [tool.uv]
 package = false
+# Same age as minimumReleaseAge in the shared Renovate preset, so a lock
+# refresh never picks a release Renovate would refuse.
+exclude-newer = "24 hours"
