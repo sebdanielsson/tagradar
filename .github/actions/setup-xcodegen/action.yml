@@ -10,7 +10,7 @@ runs:
       shell: bash
       env:
         # renovate: datasource=github-releases depName=yonaskolb/XcodeGen
-        XCODEGEN_VERSION: 2.49.0
+        XCODEGEN_VERSION: 2.49.1
       run: |
         curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
           "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
