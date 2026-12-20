@@ -51,15 +51,31 @@ jobs:
         background: true
         run: xcodebuild -downloadPlatform iOS
 
-      # Independent checks share one runner instead of three. SwiftFormat and xcbeautify are preinstalled on
-      # the xcode-27 image; SwiftLint and XcodeGen are not.
+      # Independent checks share one runner instead of three. SwiftFormat and SwiftLint are pinned release
+      # binaries rather than the image's or Homebrew's latest, so a runner image update can't change the
+      # rules under us (the image moving SwiftFormat 0.64.7 → 0.64.8 broke the lint). Renovate bumps the
+      # versions through the customManagers:githubActionsVersions preset, so new rules arrive as a PR.
       - parallel:
           - name: SwiftFormat (check only)
-            run: swiftformat --lint .
-          - name: SwiftLint
+            env:
+              # renovate: datasource=github-releases depName=nicklockwood/SwiftFormat
+              SWIFTFORMAT_VERSION: 0.64.8
             run: |
-              brew install --quiet swiftlint
-              swiftlint --strict --reporter github-actions-logging
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/swiftformat.zip" \
+                "https://github.com/nicklockwood/SwiftFormat/releases/download/$SWIFTFORMAT_VERSION/swiftformat.zip"
+              unzip -q -o "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat"
+              "$RUNNER_TEMP/swiftformat/swiftformat" --version
+              "$RUNNER_TEMP/swiftformat/swiftformat" --lint .
+          - name: SwiftLint
+            env:
+              # renovate: datasource=github-releases depName=realm/SwiftLint
+              SWIFTLINT_VERSION: 0.65.1
+            run: |
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/swiftlint.zip" \
+                "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+              unzip -q -o "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+              "$RUNNER_TEMP/swiftlint/swiftlint" version
+              "$RUNNER_TEMP/swiftlint/swiftlint" --strict --reporter github-actions-logging
           - name: Install XcodeGen
             uses: $/.github/actions/setup-xcodegen
 

@@ -19,7 +19,7 @@ The `.xcodeproj` is generated and git-ignored. Edit `project.yml` instead and re
 - **iOS 26.5+, built with the iOS 27 SDK.** Use the native Liquid Glass components (`glassEffect`, `.glass` button styles, `NavigationSplitView`) rather than custom chrome.
 - **iPhone and iPad.** Check both a compact (iPhone) and a regular (iPad) layout before opening a pull request.
 - **Localisation.** All user-facing strings go through SwiftUI's string catalog (`Localizable.xcstrings`). English is the source language; Swedish is a translation.
-- **Formatting and linting.** Run `swiftformat .` and `swiftlint` before committing. CI checks both.
+- **Formatting and linting.** Run `swiftformat .` and `swiftlint` before committing. CI checks both with the versions pinned in `.github/workflows/ci.yml` (`SWIFTFORMAT_VERSION`, `SWIFTLINT_VERSION`); use the same versions locally, since new releases add or change rules.
 - **Tests.** `TrafikverketKit` is covered by `swift test`; app logic (journey assembly, formatting) lives in `TagradarTests`. Add tests for new parsing or business logic.
 
 ## Pull requests

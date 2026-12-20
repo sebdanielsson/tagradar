@@ -62,7 +62,7 @@ struct DecodingTests {
         #expect(result.objects[1].coordinate != nil)
     }
 
-    @Test func surfacesAuthenticationErrors() throws {
+    @Test func surfacesAuthenticationErrors() {
         #expect(throws: TrafikverketError.invalidAuthentication) {
             _ = try ResponseEnvelope.decode(fixture("error"), as: TrainStation.self)
         }
