@@ -428,8 +428,10 @@ struct TrainDetailView: View {
         let product = journey.productName ?? String(localized: "Train")
         lines.append("\(product) \(journey.key.ident) · \(Format.day(journey.key.departureDate))")
         if let o = journey.origin, let d = journey.destination {
-            lines.append("\(stations.name(o.signature)) \(Format.clock(o.departure?.advertisedTimeAtLocation)) → "
-                + "\(stations.name(d.signature)) \(Format.clock(d.arrival?.advertisedTimeAtLocation))")
+            lines.append(
+                "\(stations.name(o.signature)) \(Format.clock(o.departure?.advertisedTimeAtLocation)) → "
+                    + "\(stations.name(d.signature)) \(Format.clock(d.arrival?.advertisedTimeAtLocation))"
+            )
         }
         if let delay = Format.delay(journey.currentDelay) {
             lines.append(delay)

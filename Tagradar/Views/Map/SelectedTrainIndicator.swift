@@ -161,8 +161,10 @@ struct SelectedTrainIndicator: View {
                 // transition's scale is anchored to.
                 .padding(.leading, bounds.minX)
                 .padding(.top, bounds.minY)
-                .transition(.scale(scale: 0.6, anchor: Self.pillCorner(bounds: bounds, bottomClearance: bottomClearance))
-                    .combined(with: .opacity))
+                .transition(
+                    .scale(scale: 0.6, anchor: Self.pillCorner(bounds: bounds, bottomClearance: bottomClearance))
+                        .combined(with: .opacity)
+                )
                 .accessibilityLabel(Text("Show train \(placement.trainNumber)"))
                 .accessibilityValue(Text(verbatim: Self.distance(placement.distance)))
             }
