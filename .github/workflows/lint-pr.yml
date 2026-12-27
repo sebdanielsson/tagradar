@@ -1,0 +1,42 @@
+# PRs here are squash-merged, so the PR title becomes the commit on main, and that is the string
+# release-please parses for the version bump and changelog. A non-conventional title doesn't fail
+# anything, it just silently produces no release, which is easy to miss. This makes it a red check.
+#
+# validateSingleCommit is on because the repo's squash title setting is COMMIT_OR_PR_TITLE: for a PR
+# with exactly one commit GitHub uses that commit's message as the squash title instead of the PR
+# title, so the commit has to be conventional too.
+name: Lint PR
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Validate PR title
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          validateSingleCommit: true
+          # The conventionalcommits preset rejects "ci:" titles even though the action's own error
+          # message lists ci as available, so pass the preset's types plus ci explicitly.
+          types: |
+            feat
+            fix
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert

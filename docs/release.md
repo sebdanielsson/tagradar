@@ -31,7 +31,7 @@ release-please uses [Conventional Commits](https://www.conventionalcommits.org/)
 | `feat!: ...` or a `BREAKING CHANGE:` footer | major bump (minor while still on 0.x) |
 | `docs:`, `chore:`, `ci:`, `refactor:`, `test:`, `build:` | no release on their own, hidden from the changelog |
 
-Squash-merge pull requests and make the PR title a conventional commit; that title becomes the commit on `main`. To pick an exact version (for example the first `1.0.0`), add a footer `Release-As: 1.0.0` to any commit on `main`, or edit the version in the release PR.
+Squash-merge pull requests and make the PR title a conventional commit; that title becomes the commit on `main`. CI checks the title (`.github/workflows/lint-pr.yml`). To pick an exact version (for example the first `1.0.0`), add a footer `Release-As: 1.0.0` to any commit on `main`, or edit the version in the release PR.
 
 ## One-time setup
 
